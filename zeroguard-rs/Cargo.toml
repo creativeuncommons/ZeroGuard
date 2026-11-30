@@ -1,0 +1,21 @@
+[package]
+name = "zeroguard-rs"
+version = "0.1.0"
+edition = "2021"
+description = "Deterministic sub-millisecond policy firewall, skill typechecker, and multi-harness hook runtime in Rust"
+license = "Apache-2.0"
+authors = ["CreativeUnCommons Engineering"]
+
+[dependencies]
+regex = "1.10"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+
+[[bin]]
+name = "zeroguard"
+path = "src/main.rs"
+
+[lib]
+name = "zeroguard"
+path = "src/lib.rs"

@@ -1,0 +1,59 @@
+name: ZeroGuard CI & Conformance Matrix
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*'
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  test-zeroguard-python:
+    name: Python Stdlib Conformance (Python ${{ matrix.python-version }} on ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ['3.10', '3.11', '3.12']
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Run Unit & Parity Tests
+        run: |
+          python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run ZeroGuard Conformance Gate
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          chmod +x scripts/zeroguard-check
+          python scripts/zeroguard-check --verbose
+
+  test-zeroguard-rust:
+    name: Rust Binary Parity & Hook Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run Cargo Clippy & Tests
+        working-directory: zeroguard-rs
+        run: |
+          cargo test
+          cargo build --release

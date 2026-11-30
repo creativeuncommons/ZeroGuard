@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""
+ZeroGuard CI Conformance, Zero-Dependency & Latency Sentinel
+=============================================================
+"""
+
+import argparse
+import ast
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+SCRIPTS_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPTS_DIR.parent
+PY_DIR = PROJECT_ROOT / "zeroguard-py"
+RS_DIR = PROJECT_ROOT / "zeroguard-rs"
+
+STDLIB_MODULES = set(getattr(sys, "stdlib_module_names", set())) | {
+    "argparse", "collections", "dataclasses", "datetime", "enum", "fnmatch",
+    "hashlib", "json", "os", "pathlib", "re", "shlex", "sys", "tempfile",
+    "threading", "time", "typing", "uuid",
+}
+PATH_LEAK_RE = re.compile(r"(?:/Users/[A-Za-z0-9._-]+/|/home/[A-Za-z0-9._-]+/)")
+
+
+def audit_zero_dependencies(verbose: bool = False) -> bool:
+    print("🔍 [1/4] Auditing Zero 3rd-Party Runtime Dependencies in zeroguard-py...")
+    local_modules = {p.stem for p in PY_DIR.glob("*.py")}
+    for py_file in sorted(PY_DIR.glob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        disallowed = set()
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    root = alias.name.split(".")[0]
+                    if root not in STDLIB_MODULES and root not in local_modules:
+                        disallowed.add(root)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                root = node.module.split(".")[0]
+                if root not in STDLIB_MODULES and root not in local_modules:
+                    disallowed.add(root)
+        if disallowed:
+            print(f"  ❌ {py_file.name}: disallowed imports {sorted(disallowed)}")
+            return False
+        if verbose:
+            print(f"  ✅ {py_file.name}: 100% Python Standard Library")
+    print("  ✅ ZeroGuard Python core verified: 0 external dependencies")
+    return True
+
+
+def audit_path_leaks() -> bool:
+    for f in list(PY_DIR.glob("*.py")) + list((RS_DIR / "src").glob("*.rs")) + [
+        PROJECT_ROOT / "README.md",
+        PROJECT_ROOT / "SPECIFICATION.md",
+        PROJECT_ROOT / "USAGE.md",
+    ]:
+        if f.exists() and PATH_LEAK_RE.search(f.read_text(encoding="utf-8")):
+            print(f"  ❌ Hardcoded home path leak in {f.relative_to(PROJECT_ROOT)}")
+            return False
+    return True
+
+
+def run_python_tests(verbose: bool = False) -> bool:
+    print("\n🧪 [2/4] Running ZeroGuard Python & Parity Test Suite...")
+    cmd = [sys.executable, "-m", "unittest", "discover", "-s", str(PROJECT_ROOT / "tests"), "-p", "test_*.py"]
+    if verbose:
+        cmd.append("-v")
+    res = subprocess.run(cmd, cwd=str(PROJECT_ROOT), capture_output=not verbose, text=True)
+    if res.returncode != 0:
+        if not verbose:
+            print(res.stdout)
+            print(res.stderr)
+        print("  ❌ Python test suite failed.")
+        return False
+    print("  ✅ Python unit & parity tests PASSED.")
+    return True
+
+
+def run_rust_tests(verbose: bool = False) -> bool:
+    print("\n🦀 [3/4] Running ZeroGuard Rust Crate Tests (zeroguard-rs)...")
+    if not shutil.which("cargo"):
+        print("  ⚠️  cargo not installed; skipping native Rust compilation.")
+        return True
+    res = subprocess.run(["cargo", "test", "--offline"], cwd=str(RS_DIR), capture_output=not verbose, text=True)
+    if res.returncode != 0:
+        if not verbose:
+            print(res.stdout)
+            print(res.stderr)
+        print("  ❌ cargo test failed.")
+        return False
+    print("  ✅ zeroguard-rs unit tests PASSED.")
+    return True
+
+
+def run_latency_check() -> bool:
+    print("\n⚡ [4/4] Checking ZeroGuard Sub-Millisecond Latency SLAs...")
+    sys.path.insert(0, str(PROJECT_ROOT / "benchmarks"))
+    from benchmark import run_benchmarks  # noqa: E402
+    res = run_benchmarks(iterations=500, rust_iterations=30)
+    cmd_p95 = res["cmd_allow_us"]["p95"]
+    tool_p95 = res["tool_egress_us"]["p95"]
+    print(f"  • Python evaluate_command allow:  p50={res['cmd_allow_us']['p50']:.1f} us | p95={cmd_p95:.1f} us")
+    print(f"  • Python evaluate_tool_call:      p50={res['tool_egress_us']['p50']:.1f} us | p95={tool_p95:.1f} us")
+    if res["rust_hook_ms"]:
+        print(f"  • Rust cold-start hook binary:    p50={res['rust_hook_ms']['p50']:.2f} ms | p95={res['rust_hook_ms']['p95']:.2f} ms")
+    if cmd_p95 >= 500.0 or tool_p95 >= 500.0:
+        print("  ❌ Python policy evaluation breached 0.5 ms (500 us) SLA.")
+        return False
+    print("  ✅ ZeroGuard Latency SLAs PASSED.")
+    return True
+
+
+def main():
+    parser = argparse.ArgumentParser(description="ZeroGuard Conformance & Security Check")
+    parser.add_argument("--verbose", "-v", action="store_true")
+    args = parser.parse_args()
+
+    ok = (
+        audit_zero_dependencies(args.verbose)
+        and audit_path_leaks()
+        and run_python_tests(args.verbose)
+        and run_rust_tests(args.verbose)
+        and run_latency_check()
+    )
+    if ok:
+        print("\n🎉 ALL ZEROGUARD CONFORMANCE GATES PASSED")
+        sys.exit(0)
+    print("\n🛑 ZEROGUARD CONFORMANCE GATE FAILED")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

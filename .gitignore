@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.DS_Store
+target/
+Cargo.lock
+dist/
+build/
+*.egg-info/
+.coverage
+htmlcov/
+.pytest_cache/
+*.db-wal
+*.db-shm
+.zeroguard/plan.cache.json
+.zeroguard/sessions/
+.zeroguard/approvals.json
+
+# Internal Development Tooling & Byzantine Review Sentinels
+*review_consensus*
+*byzantine*
+consensus_reports/
+scratch/
