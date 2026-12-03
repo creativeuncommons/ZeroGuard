@@ -73,18 +73,22 @@ mod tests {
         )
         .unwrap();
 
-        let allow_payload = format!(
-            r#"{{"conversationId":"c1","cwd":"{}","toolCall":{{"id":"t1","name":"run_command","args":{{"CommandLine":"git status"}}}}}}"#,
-            dir.display()
-        );
+        let allow_payload = json!({
+            "conversationId": "c1",
+            "cwd": dir.to_string_lossy(),
+            "toolCall": {"id": "t1", "name": "run_command", "args": {"CommandLine": "git status"}}
+        })
+        .to_string();
         let (rc, out) = handle_hook_event("antigravity", "PreToolUse", allow_payload.as_bytes(), &[policy_path.clone()], Some(&dir));
         assert_eq!(rc, 0);
         assert_eq!(out, "", "Antigravity PreToolUse allow MUST return empty stdout");
 
-        let deny_payload = format!(
-            r#"{{"conversationId":"c1","cwd":"{}","toolCall":{{"id":"t2","name":"run_command","args":{{"CommandLine":"npm install x"}}}}}}"#,
-            dir.display()
-        );
+        let deny_payload = json!({
+            "conversationId": "c1",
+            "cwd": dir.to_string_lossy(),
+            "toolCall": {"id": "t2", "name": "run_command", "args": {"CommandLine": "npm install x"}}
+        })
+        .to_string();
         let (rc2, out2) = handle_hook_event("antigravity", "PreToolUse", deny_payload.as_bytes(), &[policy_path], Some(&dir));
         assert_eq!(rc2, 0);
         let parsed: serde_json::Value = serde_json::from_str(&out2).unwrap();

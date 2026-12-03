@@ -734,9 +734,20 @@ pub fn load_or_compile_plan(sources: &[PathBuf], cache_path: Option<&Path>) -> V
     compiled
 }
 
+fn strip_verbatim_prefix(path_str: &str) -> String {
+    let s = path_str.replace('\\', "/");
+    if let Some(rest) = s.strip_prefix("//?/UNC/") {
+        format!("//{rest}")
+    } else if let Some(rest) = s.strip_prefix("//?/") {
+        rest.to_string()
+    } else {
+        s
+    }
+}
+
 fn canonicalize_best_effort(p: &Path) -> PathBuf {
     if let Ok(c) = fs::canonicalize(p) {
-        return c;
+        return PathBuf::from(strip_verbatim_prefix(&c.to_string_lossy()));
     }
     let mut missing_tail: Vec<std::ffi::OsString> = Vec::new();
     let mut cur = p.to_path_buf();
@@ -750,7 +761,9 @@ fn canonicalize_best_effort(p: &Path) -> PathBuf {
             break;
         }
     }
-    let mut base = fs::canonicalize(&cur).unwrap_or(cur);
+    let mut base = fs::canonicalize(&cur)
+        .map(|c| PathBuf::from(strip_verbatim_prefix(&c.to_string_lossy())))
+        .unwrap_or(cur);
     for seg in missing_tail.into_iter().rev() {
         base.push(seg);
     }
@@ -758,15 +771,18 @@ fn canonicalize_best_effort(p: &Path) -> PathBuf {
 }
 
 fn resolve_home_dir() -> Option<String> {
-    std::env::var("HOME")
-        .or_else(|_| std::env::var("USERPROFILE"))
-        .ok()
-        .map(|h| h.replace('\\', "/").trim_end_matches('/').to_string())
+    let raw = if cfg!(windows) {
+        std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"))
+    } else {
+        std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE"))
+    };
+    raw.ok()
+        .map(|h| strip_verbatim_prefix(&h).trim_end_matches('/').to_string())
         .filter(|h| !h.is_empty())
 }
 
 fn expand_tilde(path_str: &str, home: Option<&str>) -> String {
-    let norm = path_str.replace('\\', "/");
+    let norm = strip_verbatim_prefix(path_str);
     if let Some(h) = home {
         if norm == "~" {
             return h.to_string();
@@ -779,7 +795,7 @@ fn expand_tilde(path_str: &str, home: Option<&str>) -> String {
 }
 
 fn normalize_dot_segments(path: &str) -> String {
-    let norm = path.replace('\\', "/");
+    let norm = strip_verbatim_prefix(path);
     let is_abs = norm.starts_with('/');
     let mut parts: Vec<&str> = Vec::new();
     for seg in norm.split('/') {
@@ -812,9 +828,32 @@ fn normalize_dot_segments(path: &str) -> String {
     }
 }
 
+fn relative_to_root(target: &str, root: &str) -> Option<String> {
+    let t = target.trim_end_matches('/');
+    let r = root.trim_end_matches('/');
+    if r.is_empty() {
+        return None;
+    }
+    if cfg!(windows) {
+        let t_low = t.to_ascii_lowercase();
+        let r_low = r.to_ascii_lowercase();
+        if t_low == r_low {
+            return Some(String::new());
+        }
+        if t_low.starts_with(&format!("{r_low}/")) {
+            return Some(t[r.len() + 1..].to_string());
+        }
+        None
+    } else if t == r {
+        Some(String::new())
+    } else {
+        t.strip_prefix(&format!("{r}/")).map(str::to_string)
+    }
+}
+
 fn match_path_glob(path_str: &str, glob_pat: &str, workspace_root: Option<&Path>) -> bool {
     let home = resolve_home_dir();
-    let norm = path_str.replace('\\', "/");
+    let norm = strip_verbatim_prefix(path_str);
     let expanded_path = expand_tilde(&norm, home.as_deref());
     let collapsed = normalize_dot_segments(&expanded_path);
 
@@ -824,26 +863,27 @@ fn match_path_glob(path_str: &str, glob_pat: &str, workspace_root: Option<&Path>
     }
     if Path::new(&collapsed).is_absolute() {
         let canon = canonicalize_best_effort(Path::new(&collapsed));
-        cands.push(canon.to_string_lossy().replace('\\', "/"));
+        cands.push(strip_verbatim_prefix(&canon.to_string_lossy()));
     }
 
     if let Some(root) = workspace_root {
+        let root_norm = strip_verbatim_prefix(&root.to_string_lossy());
         let abs = if Path::new(&collapsed).is_absolute() {
             PathBuf::from(&collapsed)
         } else {
-            root.join(&collapsed)
+            PathBuf::from(&root_norm).join(&collapsed)
         };
-        let lex_abs = normalize_dot_segments(&abs.to_string_lossy().replace('\\', "/"));
-        let lex_root = normalize_dot_segments(&root.to_string_lossy().replace('\\', "/"));
-        if let Ok(rel) = Path::new(&lex_abs).strip_prefix(Path::new(&lex_root)) {
-            cands.push(rel.to_string_lossy().replace('\\', "/"));
+        let lex_abs = normalize_dot_segments(&abs.to_string_lossy());
+        let lex_root = normalize_dot_segments(&root_norm);
+        if let Some(rel) = relative_to_root(&lex_abs, &lex_root) {
+            cands.push(rel);
         }
         let canon_abs = canonicalize_best_effort(Path::new(&lex_abs));
         let canon_root = canonicalize_best_effort(root);
-        let canon_abs_s = normalize_dot_segments(&canon_abs.to_string_lossy().replace('\\', "/"));
-        let canon_root_s = canon_root.to_string_lossy().replace('\\', "/");
-        if let Ok(rel) = Path::new(&canon_abs_s).strip_prefix(Path::new(&canon_root_s)) {
-            cands.push(rel.to_string_lossy().replace('\\', "/"));
+        let canon_abs_s = normalize_dot_segments(&canon_abs.to_string_lossy());
+        let canon_root_s = normalize_dot_segments(&canon_root.to_string_lossy());
+        if let Some(rel) = relative_to_root(&canon_abs_s, &canon_root_s) {
+            cands.push(rel);
         }
     }
 
