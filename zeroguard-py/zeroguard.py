@@ -1121,18 +1121,42 @@ def _contains_surrogate_tokens(obj: Any, _depth: int = 0) -> bool:
     return False
 
 
+def _expand_tilde(path_str: str, home: str) -> str:
+    norm = path_str.replace("\\", "/")
+    home_clean = home.rstrip("/")
+    if norm == "~":
+        return home_clean
+    if norm.startswith("~/"):
+        return f"{home_clean}/{norm[2:]}"
+    return norm
+
+
 def _match_path_glob(path_str: str, glob_pat: str, workspace_root: Optional[Path] = None) -> bool:
+    home = os.path.expanduser("~").replace("\\", "/")
     norm_path = path_str.replace("\\", "/")
-    candidates = [norm_path]
+    expanded_path = _expand_tilde(norm_path, home)
+    collapsed_path = os.path.normpath(expanded_path).replace("\\", "/")
+
+    candidates = [norm_path, expanded_path, collapsed_path]
+    if norm_path.startswith("./"):
+        candidates.append(norm_path[2:])
+    if os.path.isabs(expanded_path):
+        try:
+            candidates.append(os.path.realpath(expanded_path).replace("\\", "/"))
+        except Exception:
+            pass
+
     if workspace_root is not None:
         try:
             real_ws = os.path.realpath(workspace_root)
-            if os.path.isabs(path_str):
-                real_target = os.path.realpath(path_str)
+            if os.path.isabs(expanded_path):
+                abs_target = os.path.abspath(expanded_path)
+                real_target = os.path.realpath(expanded_path)
             else:
-                real_target = os.path.realpath(os.path.join(real_ws, path_str))
+                abs_target = os.path.abspath(os.path.join(os.path.abspath(workspace_root), expanded_path))
+                real_target = os.path.realpath(os.path.join(real_ws, expanded_path))
             for base_a, base_b in (
-                (os.path.abspath(path_str), os.path.abspath(workspace_root)),
+                (abs_target, os.path.abspath(workspace_root)),
                 (real_target, real_ws),
             ):
                 rel = os.path.relpath(base_a, base_b).replace("\\", "/")
@@ -1140,14 +1164,13 @@ def _match_path_glob(path_str: str, glob_pat: str, workspace_root: Optional[Path
                     candidates.append(rel)
         except Exception:
             pass
-    if norm_path.startswith("./"):
-        candidates.append(norm_path[2:])
-    home = os.path.expanduser("~").replace("\\", "/")
-    expanded_glob = glob_pat.replace("\\", "/")
-    if expanded_glob.startswith("~/"):
-        expanded_glob = home + expanded_glob[1:]
 
+    expanded_glob = _expand_tilde(glob_pat, home)
+    seen = set()
     for cand in candidates:
+        if cand in seen:
+            continue
+        seen.add(cand)
         if fnmatch.fnmatchcase(cand, expanded_glob):
             return True
         if expanded_glob.endswith("/**"):
@@ -2424,11 +2447,37 @@ def handle_hook_event(
             return 0, json.dumps({"systemMessage": verdict.reason})
         return 0, ""
 
+    if ev_norm == "posttooluse":
+        tname = str(payload.get("tool_name") or "")
+        tinput = payload.get("tool_input") if isinstance(payload.get("tool_input"), dict) else {}
+        if tname in ("Write", "Edit", "MultiEdit", "apply_patch"):
+            fpath = str(tinput.get("file_path") or tinput.get("path") or "")
+            if fpath:
+                _update_agy_session_state(sdir, session_id, edited_path=fpath)
+        elif tname in ("Bash", "bash", "run_command"):
+            cmd = str(tinput.get("command") or tinput.get("CommandLine") or "")
+            resp = payload.get("tool_response")
+            exit_code = payload.get("exit_code")
+            if exit_code is None and isinstance(resp, dict):
+                exit_code = resp.get("exit_code", resp.get("returncode"))
+            has_err = bool(payload.get("error") or (isinstance(resp, dict) and resp.get("is_error")))
+            try:
+                ec_ok = exit_code is None or int(exit_code) == 0
+            except (TypeError, ValueError):
+                ec_ok = False
+            if not has_err and cmd and ec_ok:
+                _update_agy_session_state(sdir, session_id, passed_command=cmd)
+        return 0, "{}"
+
     if ev_norm == "stop":
+        if bool(payload.get("stop_hook_active", False)):
+            return 0, ""
         edits, passes = _load_agy_session_state(sdir, session_id)
         verdict = engine.check_finish_freshness(session_id, edits, passes)
         if verdict.decision == PolicyDecision.DENY:
             return 2, json.dumps({"decision": "block", "reason": verdict.reason})
+        if verdict.decision == PolicyDecision.WARN:
+            return 0, json.dumps({"systemMessage": verdict.reason})
         return 0, ""
 
     return 0, ""

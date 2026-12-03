@@ -360,7 +360,12 @@ pub fn handle_hook_event(
     }
 
     // Claude / Codex fallback hook protocol
-    let session_id = payload.get("session_id").and_then(Value::as_str).unwrap_or("claude_default");
+    let default_sid = format!("{h}_default");
+    let session_id = payload
+        .get("session_id")
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(&default_sid);
     if ev_norm == "pretooluse" {
         let tname = payload.get("tool_name").and_then(Value::as_str).unwrap_or("");
         let tinput = payload.get("tool_input").cloned().unwrap_or(json!({}));
@@ -414,6 +419,67 @@ pub fn handle_hook_event(
             PolicyDecision::Warn => (0, json!({"systemMessage": verdict.reason}).to_string()),
             PolicyDecision::Allow => (0, String::new()),
         };
+    }
+
+    if ev_norm == "posttooluse" {
+        let tname = payload.get("tool_name").and_then(Value::as_str).unwrap_or("");
+        let tinput = payload.get("tool_input").cloned().unwrap_or(json!({}));
+        if matches!(tname, "Write" | "Edit" | "MultiEdit" | "apply_patch") {
+            if let Some(fpath) = tinput
+                .get("file_path")
+                .or_else(|| tinput.get("path"))
+                .and_then(Value::as_str)
+                .filter(|s| !s.is_empty())
+            {
+                update_agy_session_state(&state_dir, session_id, Some(fpath), None);
+            }
+        } else if matches!(tname, "Bash" | "bash" | "run_command") {
+            let cmd = tinput
+                .get("command")
+                .or_else(|| tinput.get("CommandLine"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let resp = payload.get("tool_response");
+            let has_top_err = payload
+                .get("error")
+                .map(|v| match v {
+                    Value::Null => false,
+                    Value::Bool(b) => *b,
+                    Value::String(s) => !s.trim().is_empty(),
+                    _ => true,
+                })
+                .unwrap_or(false);
+            let has_resp_err = resp
+                .and_then(|r| r.get("is_error"))
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let exit_val = payload.get("exit_code").or_else(|| {
+                resp.and_then(|r| r.get("exit_code").or_else(|| r.get("returncode")))
+            });
+            let ec_ok = match exit_val {
+                None | Some(Value::Null) => true,
+                Some(v) => v.as_i64().map(|c| c == 0).unwrap_or(false),
+            };
+            if !has_top_err && !has_resp_err && !cmd.is_empty() && ec_ok {
+                update_agy_session_state(&state_dir, session_id, None, Some(cmd));
+            }
+        }
+        return (0, "{}".into());
+    }
+
+    if ev_norm == "stop" {
+        if payload.get("stop_hook_active").and_then(Value::as_bool).unwrap_or(false) {
+            return (0, String::new());
+        }
+        let st = load_agy_session_state(&state_dir, session_id);
+        let verdict = engine.check_finish_freshness(Some(session_id), &st.edited, &st.passed);
+        if verdict.decision == PolicyDecision::Deny {
+            return (2, json!({"decision": "block", "reason": verdict.reason}).to_string());
+        }
+        if verdict.decision == PolicyDecision::Warn {
+            return (0, json!({"systemMessage": verdict.reason}).to_string());
+        }
+        return (0, String::new());
     }
 
     (0, String::new())

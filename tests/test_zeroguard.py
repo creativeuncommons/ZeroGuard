@@ -25,7 +25,7 @@ from pathlib import Path
 TEST_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = TEST_DIR.parent
 PY_DIR = PROJECT_ROOT / "zeroguard-py"
-RUST_BIN = PROJECT_ROOT / "zeroguard-rs" / "target" / "release" / "zeroguard"
+RUST_BIN = PROJECT_ROOT / "zeroguard-rs" / "target" / "release" / ("zeroguard.exe" if sys.platform == "win32" else "zeroguard")
 
 if str(PY_DIR) not in sys.path:
     sys.path.insert(0, str(PY_DIR))
@@ -136,14 +136,20 @@ deny: echo *
         p_a.write_text("## rule-a\n\n```rule\nwhen: run\ndeny: npm *\nok: pnpm test\nbad: npm test\n```\n", encoding="utf-8")
         p_b.write_text("## rule-b\n\n```rule\nwhen: run\ndeny: yarn *\nok: pnpm test\nbad: yarn test\n```\n", encoding="utf-8")
         link = self.tmpdir / "AGENTS.md"
-        os.symlink(p_a, link)
+        try:
+            os.symlink(p_a, link)
+        except OSError as e:
+            self.skipTest(f"symlinks unsupported on this runner: {e}")
 
         cache = PlanCache(self.tmpdir / "plan.cache.json")
         r1 = cache.load_or_compile([link])
         self.assertEqual([r.rule_id for r in r1], ["rule-a"])
 
         link.unlink()
-        os.symlink(p_b, link)
+        try:
+            os.symlink(p_b, link)
+        except OSError as e:
+            self.skipTest(f"symlinks unsupported on this runner: {e}")
         r2 = cache.load_or_compile([link])
         self.assertEqual([r.rule_id for r in r2], ["rule-b"])
 
@@ -694,6 +700,121 @@ bad: git push personal main
         rs_lint = subprocess.run([str(RUST_BIN), "lint", str(pol)], capture_output=True, text=True)
         self.assertEqual(py_lint.returncode, 0)
         self.assertEqual(rs_lint.returncode, 0)
+
+    def test_26_claude_stop_hook_active_and_posttooluse_parity(self):
+        pol = self.tmpdir / ".zeroguard" / "policy.json"
+        pol.parent.mkdir(parents=True)
+        pol.write_text(
+            json.dumps({
+                "rules": [
+                    {
+                        "id": "require-pytest",
+                        "when": "finish",
+                        "level": "enforce",
+                        "require": "pytest",
+                        "after": ["src/**"],
+                        "say": "Run pytest after editing src files.",
+                    }
+                ]
+            }),
+            encoding="utf-8",
+        )
+        src_file = self.tmpdir / "src" / "app.py"
+        src_file.parent.mkdir(parents=True)
+        src_file.write_text("x = 1\n", encoding="utf-8")
+
+        runners = [
+            ("python", lambda ev, p, sdir: handle_hook_event("claude", ev, p.encode("utf-8"), state_dir=sdir)),
+        ]
+        if RUST_BIN.exists():
+            def _run_rust(ev: str, p: str, sdir: Path):
+                r = subprocess.run(
+                    [str(RUST_BIN), "hook", ev, "--harness", "claude", "--state-dir", str(sdir)],
+                    input=p,
+                    text=True,
+                    capture_output=True,
+                    cwd=str(self.tmpdir),
+                )
+                return r.returncode, r.stdout
+            runners.append(("rust", _run_rust))
+
+        for idx, (label, call_hook) in enumerate(runners):
+            sdir = self.tmpdir / f"state_{label}"
+            sid = f"cl-stop-{idx}"
+
+            rc1, out1 = call_hook(
+                "PostToolUse",
+                json.dumps({"session_id": sid, "cwd": str(self.tmpdir), "tool_name": "Edit", "tool_input": {"file_path": str(src_file)}}),
+                sdir,
+            )
+            self.assertEqual((rc1, out1), (0, "{}"))
+
+            rc2, out2 = call_hook(
+                "Stop",
+                json.dumps({"session_id": sid, "cwd": str(self.tmpdir), "stop_hook_active": False}),
+                sdir,
+            )
+            self.assertEqual(rc2, 2, label)
+            self.assertEqual(json.loads(out2)["decision"], "block", label)
+
+            # Loop-breaker: stop_hook_active=True must break out cleanly instead of looping forever
+            rc3, out3 = call_hook(
+                "Stop",
+                json.dumps({"session_id": sid, "cwd": str(self.tmpdir), "stop_hook_active": True}),
+                sdir,
+            )
+            self.assertEqual((rc3, out3), (0, ""), label)
+
+            # After tests pass via PostToolUse Bash, Stop with stop_hook_active=False succeeds
+            rc4, out4 = call_hook(
+                "PostToolUse",
+                json.dumps({"session_id": sid, "cwd": str(self.tmpdir), "tool_name": "Bash", "tool_input": {"command": "pytest"}, "tool_response": {"exit_code": 0}}),
+                sdir,
+            )
+            self.assertEqual((rc4, out4), (0, "{}"))
+
+            rc5, out5 = call_hook(
+                "Stop",
+                json.dumps({"session_id": sid, "cwd": str(self.tmpdir), "stop_hook_active": False}),
+                sdir,
+            )
+            self.assertEqual((rc5, out5), (0, ""), label)
+
+    def test_27_write_tilde_and_dot_segment_normalization_parity(self):
+        pol = self.tmpdir / ".zeroguard" / "policy.json"
+        pol.parent.mkdir(parents=True)
+        pol.write_text(
+            json.dumps({
+                "rules": [
+                    {
+                        "id": "protect-secrets",
+                        "when": "write",
+                        "level": "enforce",
+                        "deny": ["~/.ssh/**", ".secrets/**"],
+                        "say": "Secret path blocked.",
+                    }
+                ]
+            }),
+            encoding="utf-8",
+        )
+        eng = ZeroGuardEngine.from_sources([pol], workspace_root=self.tmpdir)
+        for target in [
+            "~/.ssh/id_ed25519",
+            "~/.ssh/sub/../id_ed25519",
+            "src/../.secrets/pat.json",
+        ]:
+            v_py = eng.evaluate_write(target)
+            self.assertFalse(v_py.allowed, f"Python allowed protected path: {target}")
+            self.assertEqual(v_py.decision, PolicyDecision.DENY)
+            if RUST_BIN.exists():
+                rs = subprocess.run(
+                    [str(RUST_BIN), "try", "--policy", str(pol), "--write", target, "--json"],
+                    cwd=str(self.tmpdir),
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(rs.returncode, 1, f"Rust allowed protected path: {target}")
+                self.assertEqual(json.loads(rs.stdout)["decision"], "deny")
 
 
 if __name__ == "__main__":

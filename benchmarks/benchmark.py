@@ -22,7 +22,7 @@ from typing import Any, Dict, List
 BENCH_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BENCH_DIR.parent
 PY_DIR = PROJECT_ROOT / "zeroguard-py"
-RUST_BIN = PROJECT_ROOT / "zeroguard-rs" / "target" / "release" / "zeroguard"
+RUST_BIN = PROJECT_ROOT / "zeroguard-rs" / "target" / "release" / ("zeroguard.exe" if sys.platform == "win32" else "zeroguard")
 
 if str(PY_DIR) not in sys.path:
     sys.path.insert(0, str(PY_DIR))

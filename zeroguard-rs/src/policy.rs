@@ -757,45 +757,114 @@ fn canonicalize_best_effort(p: &Path) -> PathBuf {
     base
 }
 
-fn match_path_glob(path_str: &str, glob_pat: &str, workspace_root: Option<&Path>) -> bool {
+fn resolve_home_dir() -> Option<String> {
+    std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .ok()
+        .map(|h| h.replace('\\', "/").trim_end_matches('/').to_string())
+        .filter(|h| !h.is_empty())
+}
+
+fn expand_tilde(path_str: &str, home: Option<&str>) -> String {
     let norm = path_str.replace('\\', "/");
-    let mut cands = vec![norm.clone()];
-    if let Some(root) = workspace_root {
-        let abs = if Path::new(path_str).is_absolute() {
-            PathBuf::from(path_str)
-        } else {
-            root.join(path_str)
-        };
-        if let Ok(rel) = abs.strip_prefix(root) {
-            cands.push(rel.to_string_lossy().replace('\\', "/"));
+    if let Some(h) = home {
+        if norm == "~" {
+            return h.to_string();
         }
-        let canon_abs = canonicalize_best_effort(&abs);
-        let canon_root = canonicalize_best_effort(root);
-        if let Ok(rel) = canon_abs.strip_prefix(&canon_root) {
-            cands.push(rel.to_string_lossy().replace('\\', "/"));
+        if let Some(rest) = norm.strip_prefix("~/") {
+            return format!("{h}/{rest}");
         }
     }
+    norm
+}
+
+fn normalize_dot_segments(path: &str) -> String {
+    let norm = path.replace('\\', "/");
+    let is_abs = norm.starts_with('/');
+    let mut parts: Vec<&str> = Vec::new();
+    for seg in norm.split('/') {
+        if seg.is_empty() || seg == "." {
+            continue;
+        }
+        if seg == ".." {
+            if is_abs {
+                parts.pop();
+            } else if let Some(&last) = parts.last() {
+                if last != ".." {
+                    parts.pop();
+                } else {
+                    parts.push(seg);
+                }
+            } else {
+                parts.push(seg);
+            }
+        } else {
+            parts.push(seg);
+        }
+    }
+    let joined = parts.join("/");
+    if is_abs {
+        format!("/{joined}")
+    } else if joined.is_empty() {
+        ".".to_string()
+    } else {
+        joined
+    }
+}
+
+fn match_path_glob(path_str: &str, glob_pat: &str, workspace_root: Option<&Path>) -> bool {
+    let home = resolve_home_dir();
+    let norm = path_str.replace('\\', "/");
+    let expanded_path = expand_tilde(&norm, home.as_deref());
+    let collapsed = normalize_dot_segments(&expanded_path);
+
+    let mut cands = vec![norm.clone(), expanded_path.clone(), collapsed.clone()];
     if let Some(stripped) = norm.strip_prefix("./") {
         cands.push(stripped.to_string());
     }
-    let mut expanded = glob_pat.replace('\\', "/");
-    if let Some(rest) = expanded.strip_prefix("~/") {
-        if let Ok(home) = std::env::var("HOME") {
-            expanded = format!("{}/{rest}", home.replace('\\', "/"));
+    if Path::new(&collapsed).is_absolute() {
+        let canon = canonicalize_best_effort(Path::new(&collapsed));
+        cands.push(canon.to_string_lossy().replace('\\', "/"));
+    }
+
+    if let Some(root) = workspace_root {
+        let abs = if Path::new(&collapsed).is_absolute() {
+            PathBuf::from(&collapsed)
+        } else {
+            root.join(&collapsed)
+        };
+        let lex_abs = normalize_dot_segments(&abs.to_string_lossy().replace('\\', "/"));
+        let lex_root = normalize_dot_segments(&root.to_string_lossy().replace('\\', "/"));
+        if let Ok(rel) = Path::new(&lex_abs).strip_prefix(Path::new(&lex_root)) {
+            cands.push(rel.to_string_lossy().replace('\\', "/"));
+        }
+        let canon_abs = canonicalize_best_effort(Path::new(&lex_abs));
+        let canon_root = canonicalize_best_effort(root);
+        let canon_abs_s = normalize_dot_segments(&canon_abs.to_string_lossy().replace('\\', "/"));
+        let canon_root_s = canon_root.to_string_lossy().replace('\\', "/");
+        if let Ok(rel) = Path::new(&canon_abs_s).strip_prefix(Path::new(&canon_root_s)) {
+            cands.push(rel.to_string_lossy().replace('\\', "/"));
         }
     }
+
+    let expanded_glob = expand_tilde(glob_pat, home.as_deref());
+    let mut seen: Vec<String> = Vec::new();
     for cand in cands {
-        if glob_match(&expanded, &cand) {
+        if seen.contains(&cand) {
+            continue;
+        }
+        seen.push(cand.clone());
+        if glob_match(&expanded_glob, &cand) {
             return true;
         }
-        if let Some(prefix) = expanded.strip_suffix("/**") {
+        if let Some(prefix) = expanded_glob.strip_suffix("/**") {
             if cand == prefix || cand.starts_with(&format!("{prefix}/")) {
                 return true;
             }
         }
-        if !expanded.contains('/') {
+        if !expanded_glob.contains('/') {
             if let Some(fname) = Path::new(&cand).file_name().and_then(|s| s.to_str()) {
-                if glob_match(&expanded, fname) {
+                if glob_match(&expanded_glob, fname) {
                     return true;
                 }
             }

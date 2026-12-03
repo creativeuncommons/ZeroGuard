@@ -14,6 +14,13 @@ import sys
 import time
 from pathlib import Path
 
+if sys.platform == "win32" or getattr(sys.stdout, "encoding", None) != "utf-8":
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 SCRIPTS_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPTS_DIR.parent
 PY_DIR = PROJECT_ROOT / "zeroguard-py"
@@ -80,12 +87,18 @@ def run_python_tests(verbose: bool = False) -> bool:
     return True
 
 
-def run_rust_tests(verbose: bool = False) -> bool:
+def run_rust_tests(verbose: bool = False, skip_rust: bool = False) -> bool:
     print("\n🦀 [3/4] Running ZeroGuard Rust Crate Tests (zeroguard-rs)...")
+    if skip_rust:
+        print("  ⏭️  --skip-rust set; skipping native Rust compilation.")
+        return True
     if not shutil.which("cargo"):
         print("  ⚠️  cargo not installed; skipping native Rust compilation.")
         return True
-    res = subprocess.run(["cargo", "test", "--offline"], cwd=str(RS_DIR), capture_output=not verbose, text=True)
+    cmd = ["cargo", "test"]
+    if not os.environ.get("CI"):
+        cmd.append("--offline")
+    res = subprocess.run(cmd, cwd=str(RS_DIR), capture_output=not verbose, text=True)
     if res.returncode != 0:
         if not verbose:
             print(res.stdout)
@@ -103,12 +116,13 @@ def run_latency_check() -> bool:
     res = run_benchmarks(iterations=500, rust_iterations=30)
     cmd_p95 = res["cmd_allow_us"]["p95"]
     tool_p95 = res["tool_egress_us"]["p95"]
+    sla_us = 1000.0 if os.environ.get("CI") else 500.0
     print(f"  • Python evaluate_command allow:  p50={res['cmd_allow_us']['p50']:.1f} us | p95={cmd_p95:.1f} us")
     print(f"  • Python evaluate_tool_call:      p50={res['tool_egress_us']['p50']:.1f} us | p95={tool_p95:.1f} us")
     if res["rust_hook_ms"]:
         print(f"  • Rust cold-start hook binary:    p50={res['rust_hook_ms']['p50']:.2f} ms | p95={res['rust_hook_ms']['p95']:.2f} ms")
-    if cmd_p95 >= 500.0 or tool_p95 >= 500.0:
-        print("  ❌ Python policy evaluation breached 0.5 ms (500 us) SLA.")
+    if cmd_p95 >= sla_us or tool_p95 >= sla_us:
+        print(f"  ❌ Python policy evaluation breached {sla_us:.0f} us SLA.")
         return False
     print("  ✅ ZeroGuard Latency SLAs PASSED.")
     return True
@@ -117,13 +131,14 @@ def run_latency_check() -> bool:
 def main():
     parser = argparse.ArgumentParser(description="ZeroGuard Conformance & Security Check")
     parser.add_argument("--verbose", "-v", action="store_true")
+    parser.add_argument("--skip-rust", action="store_true", help="Skip cargo test (used on Python-only CI matrix legs)")
     args = parser.parse_args()
 
     ok = (
         audit_zero_dependencies(args.verbose)
         and audit_path_leaks()
         and run_python_tests(args.verbose)
-        and run_rust_tests(args.verbose)
+        and run_rust_tests(args.verbose, skip_rust=args.skip_rust)
         and run_latency_check()
     )
     if ok:

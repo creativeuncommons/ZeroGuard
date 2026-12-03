@@ -38,7 +38,7 @@ jobs:
           PYTHONIOENCODING: utf-8
         run: |
           chmod +x scripts/zeroguard-check
-          python scripts/zeroguard-check --verbose
+          python scripts/zeroguard-check --verbose --skip-rust
 
   test-zeroguard-rust:
     name: Rust Binary Parity & Hook Tests (${{ matrix.os }})
@@ -52,8 +52,19 @@ jobs:
       - uses: actions/checkout@v4
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Run Cargo Clippy & Tests
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Run Cargo Tests & Build Release Binary
         working-directory: zeroguard-rs
         run: |
           cargo test
           cargo build --release
+      - name: Run Python-vs-Rust Binary Parity Suite
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: |
+          chmod +x scripts/zeroguard-check
+          python scripts/zeroguard-check --verbose
