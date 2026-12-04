@@ -816,6 +816,25 @@ bad: git push personal main
                 self.assertEqual(rs.returncode, 1, f"Rust allowed protected path: {target}")
                 self.assertEqual(json.loads(rs.stdout)["decision"], "deny")
 
+    def test_eval_command_unwrapping_parity(self):
+        eng = ZeroGuardEngine([
+            PolicyRule("no-force", RuleTrigger.RUN, EnforcementLevel.ENFORCE, deny=["git push --force *"], say="Never force push.")
+        ])
+        v = eng.evaluate_command('eval "git push --force origin main"')
+        self.assertFalse(v.allowed)
+        self.assertEqual(v.rule_id, "no-force")
+        if RUST_BIN.exists():
+            pol = self.tmpdir / "eval_policy.json"
+            pol.write_text(json.dumps({"rules": [r.to_dict() for r in eng.rules]}), encoding="utf-8")
+            rs = subprocess.run(
+                [str(RUST_BIN), "try", "--policy", str(pol), "--command", 'eval "git push --force origin main"', "--json"],
+                cwd=str(self.tmpdir),
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(rs.returncode, 1)
+            self.assertEqual(json.loads(rs.stdout)["decision"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main()

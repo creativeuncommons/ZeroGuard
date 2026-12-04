@@ -337,6 +337,12 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
         let prog = basename_str(&raw_prog);
         let raw_text = cmd_tokens.join(" ");
 
+        if prog == "eval" && cmd_tokens.len() >= 2 {
+            let nested = cmd_tokens[1..].join(" ");
+            segments.extend(extract_shell_segments_depth(&nested, depth + 1));
+            continue;
+        }
+
         if SHELL_WRAPPERS.contains(&prog.as_str()) && cmd_tokens.len() >= 3 {
             let mut c_idx = None;
             for i in 1..(cmd_tokens.len() - 1) {

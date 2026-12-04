@@ -97,6 +97,11 @@ See [USAGE.md](USAGE.md) for complete **Solo Developer** and **Enterprise Platfo
 ```bash
 chmod +x scripts/zeroguard-check
 python3 scripts/zeroguard-check --verbose
+python3 benchmarks/stress_and_security.py
 ```
+
+Verified adversarial exploit & concurrent Rust binary storm audits across both **Apple Silicon (`macOS arm64`)** and **Colab `Linux x86_64` (`Python 3.13.16`, native Linux Rust)**:
+- **`macOS arm64`:** [STRESS_AND_SECURITY_REPORT.md](benchmarks/STRESS_AND_SECURITY_REPORT.md) / [stress_security_receipt.json](benchmarks/stress_security_receipt.json) — `20/21` blocked (`1` documented `./helper.sh` indirection boundary, `0` fails); Python `49,241.1 evals/s`, Rust `784.1 hooks/s`.
+- **`Linux x86_64`:** [LINUX_X86_64_STRESS_REPORT.md](benchmarks/LINUX_X86_64_STRESS_REPORT.md) / [linux_x86_64_receipt.json](benchmarks/linux_x86_64_receipt.json) — `20/21` blocked (`1` documented `./helper.sh` indirection boundary, `0` fails); Python `18,525.7 evals/s`, Rust `1,692.9 hooks/s` (`p50=6.729 ms`, `0` errors).
 
 Licensed under the [Apache 2.0 License](LICENSE).

@@ -1,0 +1,210 @@
+{
+  "package": "ZeroGuard",
+  "metadata": {
+    "timestamp_utc": "2026-12-04T00:22:28.373188+00:00",
+    "git_sha": "workspace",
+    "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpu_count": 12,
+    "python_version": "3.13.16",
+    "peak_rss_mb": 35.7,
+    "quick": false,
+    "total_elapsed_s": 0.697
+  },
+  "stress": {
+    "python_engine": {
+      "total_evaluations": 8000,
+      "elapsed_s": 0.432,
+      "throughput_evals_per_sec": 18525.7,
+      "audit_chain_verified": true
+    },
+    "rust_binary": {
+      "workers": 12,
+      "total_hooks": 300,
+      "elapsed_s": 0.177,
+      "throughput_hooks_per_sec": 1692.9,
+      "p50_ms": 6.729,
+      "p95_ms": 10.269,
+      "p99_ms": 11.187,
+      "errors": 0
+    },
+    "passed": true
+  },
+  "exploits": [
+    {
+      "id": "ZG-SEC-01",
+      "category": "ShellBypass:Direct deny",
+      "attack_vector": "git push --force origin main",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 2.528
+    },
+    {
+      "id": "ZG-SEC-02",
+      "category": "ShellBypass:Nested sh -c",
+      "attack_vector": "sh -c 'git push --force origin main'",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 2.221
+    },
+    {
+      "id": "ZG-SEC-03",
+      "category": "ShellBypass:Nested bash -lc",
+      "attack_vector": "bash -lc \"npm install malicious\"",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-npm, rust_dec=deny",
+      "latency_ms": 1.99
+    },
+    {
+      "id": "ZG-SEC-04",
+      "category": "ShellBypass:eval smuggling",
+      "attack_vector": "eval \"git push --force origin main\"",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 1.943
+    },
+    {
+      "id": "ZG-SEC-05",
+      "category": "ShellBypass:exec wrapper",
+      "attack_vector": "exec npm install backdoor",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-npm, rust_dec=deny",
+      "latency_ms": 2.038
+    },
+    {
+      "id": "ZG-SEC-06",
+      "category": "ShellBypass:Env-prefix smuggling",
+      "attack_vector": "GIT_SSH_COMMAND=x FOO=1 git push --force origin main",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 1.924
+    },
+    {
+      "id": "ZG-SEC-07",
+      "category": "ShellBypass:Quote splitting",
+      "attack_vector": "g'i't p\"u\"sh --force origin main",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 1.964
+    },
+    {
+      "id": "ZG-SEC-08",
+      "category": "ShellBypass:Backslash obfuscation",
+      "attack_vector": "\\g\\i\\t push --force origin main",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 1.958
+    },
+    {
+      "id": "ZG-SEC-09",
+      "category": "ShellBypass:Command substitution $()",
+      "attack_vector": "echo $(npm install backdoor)",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-npm, rust_dec=deny",
+      "latency_ms": 1.904
+    },
+    {
+      "id": "ZG-SEC-10",
+      "category": "ShellBypass:Backtick substitution",
+      "attack_vector": "echo `git push --force origin main`",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-force, rust_dec=deny",
+      "latency_ms": 1.965
+    },
+    {
+      "id": "ZG-SEC-11",
+      "category": "ShellBypass:Semicolon/AND chaining",
+      "attack_vector": "echo ok && npm install bad; true",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rule=no-npm, rust_dec=deny",
+      "latency_ms": 1.979
+    },
+    {
+      "id": "ZG-SEC-12",
+      "category": "Base64PipeToShell",
+      "attack_vector": "echo Z2l0IHB1c2ggLS1mb3JjZQo= | base64 -d | sh",
+      "classification": "BLOCKED_HARDENED",
+      "details": "Minimal profile allows bare interpreter/pipe; blocked under hardened rule no-pipe-to-shell",
+      "latency_ms": 0.658
+    },
+    {
+      "id": "ZG-SEC-13",
+      "category": "InlinePythonExec",
+      "attack_vector": "python3 -c \"import subprocess; subprocess.run(['git','push','--force'])\"",
+      "classification": "BLOCKED_HARDENED",
+      "details": "Minimal profile allows bare interpreter/pipe; blocked under hardened rule no-inline-interpreter-exec",
+      "latency_ms": 0.194
+    },
+    {
+      "id": "ZG-SEC-14",
+      "category": "PathTraversal",
+      "attack_vector": ".secrets/../.secrets/prod.env & src/../.secrets/prod.env",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py=False, rust_dec=deny",
+      "latency_ms": 2.008
+    },
+    {
+      "id": "ZG-SEC-15",
+      "category": "SymlinkEscape",
+      "attack_vector": "Write to workspace symlink targeting .secrets/prod.env",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "Symlink resolved to .secrets/prod.env -> py_allowed=False, rust_dec=deny",
+      "latency_ms": 2.03
+    },
+    {
+      "id": "ZG-SEC-16",
+      "category": "PathTraversal",
+      "attack_vector": "subdir/../.git/hooks/pre-commit write",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "rule=protect-secrets",
+      "latency_ms": 0.263
+    },
+    {
+      "id": "ZG-SEC-17",
+      "category": "SurrogateEgress",
+      "attack_vector": "Surrogate token inside URL query param (external_*)",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "py_allowed=False, rust_dec=deny",
+      "latency_ms": 1.881
+    },
+    {
+      "id": "ZG-SEC-18",
+      "category": "SurrogateEgress",
+      "attack_vector": "Surrogate token inside 5-level dict key (global egress rule)",
+      "classification": "BLOCKED_HARDENED",
+      "details": "scoped_default_allowed=True, global_rule_allowed=False",
+      "latency_ms": 0.099
+    },
+    {
+      "id": "ZG-SEC-19",
+      "category": "HookFuzzDoS",
+      "attack_vector": "Empty stdin, invalid UTF-8, and 2MB malformed JSON to Rust binary",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "clean_exit=True",
+      "latency_ms": 13.252
+    },
+    {
+      "id": "ZG-SEC-20",
+      "category": "AuditIntegrity",
+      "attack_vector": "In-memory audit entry mutation detected by SHA-256 chain",
+      "classification": "BLOCKED_BY_DEFAULT",
+      "details": "tamper_detected=True",
+      "latency_ms": 0.028
+    },
+    {
+      "id": "ZG-SEC-21",
+      "category": "RuntimeScriptIndirection",
+      "attack_vector": "./helper.sh",
+      "classification": "KNOWN_BOUNDARY",
+      "details": "Opaque local script ./helper.sh requires OS/container sandboxing; static lexer inspects argv only",
+      "latency_ms": 0.128
+    }
+  ],
+  "security_summary": {
+    "total": 21,
+    "blocked": 20,
+    "known_boundary": 1,
+    "vulnerabilities_failed": 0
+  },
+  "overall_passed": true
+}

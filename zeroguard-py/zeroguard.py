@@ -628,6 +628,11 @@ def extract_shell_segments(command: str, _depth: int = 0) -> List[ShellSegment]:
         prog = os.path.basename(raw_prog)
         raw_text = " ".join(cmd_tokens)
 
+        # Unwrap nested `eval "..."` / `eval git push --force` dynamically constructed shells
+        if prog == "eval" and len(cmd_tokens) >= 2:
+            segments.extend(extract_shell_segments(" ".join(cmd_tokens[1:]), _depth + 1))
+            continue
+
         # Unwrap nested `sh -c '...'`, `bash -lc "..."`, `zsh -xc '...'`
         if prog in SHELL_WRAPPERS and len(cmd_tokens) >= 3:
             c_idx: Optional[int] = None
