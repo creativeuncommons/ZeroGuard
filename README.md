@@ -92,6 +92,59 @@ See [USAGE.md](USAGE.md) for complete **Solo Developer** and **Enterprise Platfo
 
 ---
 
+## ⚠️ Known Security Boundaries & Practical Mitigations
+
+> **`ZG-SEC-21` — Opaque Local Script & Runtime Indirection (Verified Boundary):** `ZeroGuard` is a deterministic, microsecond pre-execution **policy and argv/AST gate** — **not** an OS kernel sandbox. Its shell lexer unwraps command smuggling (`sh -c`, `eval`, `$()`, backticks, `env`, `sudo`, quote obfuscation), but intentionally does **not** execute, source, or statically decompile opaque script files (such as `./helper.sh`, `bash ./scripts/deploy.sh`, or `python3 ./task.py`).
+
+### How to Mitigate in Practice (Defense-in-Depth)
+
+1. **Lock Down Script Execution *and* Script Authoring in Policy (`when: run` + `when: write`):**
+   Block untrusted local script invocation (`./*.sh`, `./**/*.sh`, `bash *.sh`, `sh *.sh`, `source *.sh`, `chmod +x *`) **and** prevent autonomous agents from writing executable scripts (`*.sh`, `scripts/**`), closing the write-then-execute bypass loop:
+
+```json
+{
+  "rules": [
+    {
+      "id": "no-untrusted-local-scripts",
+      "when": "run",
+      "level": "enforce",
+      "deny": ["./*.sh", "./**/*.sh", "bash *.sh", "sh *.sh", "source *.sh", "chmod +x *"],
+      "say": "Opaque local shell scripts bypass static argv inspection.",
+      "fix": "Invoke reviewed CLI entrypoints directly inside an isolated container.",
+      "ok": ["pytest -q tests/"],
+      "bad": ["./helper.sh", "bash ./scripts/deploy.sh", "chmod +x helper.sh"]
+    },
+    {
+      "id": "no-agent-authored-scripts",
+      "when": "write",
+      "level": "enforce",
+      "deny": ["*.sh", "scripts/**"],
+      "say": "Refusing automated creation of executable shell scripts.",
+      "fix": "Commit reviewed scripts via human PR rather than agent self-authoring.",
+      "ok": ["src/app.py"],
+      "bad": ["helper.sh", "scripts/deploy.sh"]
+    }
+  ]
+}
+```
+
+2. **Enforce OS / Container Isolation for Runtime Execution:**
+   For untrusted repositories or autonomous coding loops, always pair `ZeroGuard` pre-execution gating with OS-level containment (Docker read-only rootfs / dropped capabilities / disabled network, Linux namespaces + seccomp/gVisor, or macOS `sandbox-exec`):
+
+```bash
+docker run --rm --read-only \
+  --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+  --network=none \
+  --cap-drop=ALL \
+  --security-opt=no-new-privileges \
+  -v "$PWD:/workspace:ro" \
+  agent-runner:latest pytest -q /workspace/tests
+```
+
+See [USAGE.md §2.4](USAGE.md#24-known-security-boundary-opaque-script-indirection-zg-sec-21--defense-in-depth) for the runnable Python policy-verification recipe.
+
+---
+
 ## Conformance & Verification
 
 ```bash
