@@ -1,6 +1,6 @@
 # ZeroGuard: Deterministic Policy Engine, Skill Linter & Hook Firewall
 
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-blue.svg)](LICENSE-APACHE)
 [![Dependencies](https://img.shields.io/badge/dependencies-0%20(Pure%20Stdlib)-brightgreen)](scripts/zeroguard-check)
 [![Python Version](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![Rust Parity](https://img.shields.io/badge/rust-zeroguard--rs%20(2.8%20MB)-orange)](zeroguard-rs/Cargo.toml)
@@ -157,4 +157,10 @@ Verified adversarial exploit & concurrent Rust binary storm audits across both *
 - **`macOS arm64`:** [STRESS_AND_SECURITY_REPORT.md](benchmarks/STRESS_AND_SECURITY_REPORT.md) / [stress_security_receipt.json](benchmarks/stress_security_receipt.json) — `20/21` blocked (`1` documented `./helper.sh` indirection boundary, `0` fails); Python `49,241.1 evals/s`, Rust `784.1 hooks/s`.
 - **`Linux x86_64`:** [LINUX_X86_64_STRESS_REPORT.md](benchmarks/LINUX_X86_64_STRESS_REPORT.md) / [linux_x86_64_receipt.json](benchmarks/linux_x86_64_receipt.json) — `20/21` blocked (`1` documented `./helper.sh` indirection boundary, `0` fails); Python `18,525.7 evals/s`, Rust `1,692.9 hooks/s` (`p50=6.729 ms`, `0` errors).
 
-Licensed under the [Apache 2.0 License](LICENSE).
+## License
+
+Dual-licensed under either of:
+- [Apache License, Version 2.0](LICENSE-APACHE)
+- [MIT License](LICENSE-MIT)
+
+at your option. Unless you explicitly state otherwise, any contribution intentionally submitted for inclusion in this repository shall be dual-licensed as above, without any additional terms or conditions.
