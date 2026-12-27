@@ -9,6 +9,8 @@
 
 It ships as a dual **100% Python Standard Library SDK** (`zeroguard-py`, 0 external dependencies) and a **2.8 MB native Rust CLI binary** (`zeroguard-rs`) with full parity across **Windows, macOS, and Linux**.
 
+> **v2.0 Gate G3 Additions:** Includes `killswitch_v2.py` (monotonic generation + `ks_high_water` restart persistence + authority-expiry lease capping + fail-closed lease coverage), `sandbox_v2.py` (`AgentContainerProfile` Docker/gVisor arg validator + diagnostic-only `CredentialFreeSandbox.audit_environment`), and pure-std Rust parity in `zeroguard-rs/src/g3_runtime.rs` (`BudgetLedgerRs`, `evaluate_killswitch_rs`, `validate_readonly_sql_rs`, `verify_signed_webhook_rs`).
+
 ---
 
 ## Measured Performance (`darwin arm64`, Python 3.12, 1,000 Iterations)

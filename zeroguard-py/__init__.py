@@ -27,6 +27,23 @@ from .zeroguard import (
     main,
     __version__,
 )
+from .killswitch_v2 import (
+    KillswitchReceiptStatus,
+    KillswitchState,
+    KillswitchDecision,
+    KillswitchApplyResult,
+    compute_killswitch_state_digest,
+    sign_killswitch_envelope,
+    verify_killswitch_envelope,
+    evaluate_killswitch_decision,
+    KillswitchController,
+    KillswitchClient,
+)
+from .sandbox_v2 import (
+    SandboxAuditReport,
+    AgentContainerProfile,
+    CredentialFreeSandbox,
+)
 
 __all__ = [
     "ZeroGuardEngine",
@@ -50,4 +67,17 @@ __all__ = [
     "handle_hook_event",
     "main",
     "__version__",
+    "KillswitchReceiptStatus",
+    "KillswitchState",
+    "KillswitchDecision",
+    "KillswitchApplyResult",
+    "compute_killswitch_state_digest",
+    "sign_killswitch_envelope",
+    "verify_killswitch_envelope",
+    "evaluate_killswitch_decision",
+    "KillswitchController",
+    "KillswitchClient",
+    "SandboxAuditReport",
+    "AgentContainerProfile",
+    "CredentialFreeSandbox",
 ]

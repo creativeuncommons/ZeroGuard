@@ -138,6 +138,12 @@ class PolicyRule:
     pattern: Optional[str] = None
     exclude_pattern: Optional[str] = None
     deny_tools: List[str] = dataclasses.field(default_factory=list)
+    allow_tools: Optional[List[str]] = None
+    deny_access_modes: List[str] = dataclasses.field(default_factory=list)
+    required_scopes: List[str] = dataclasses.field(default_factory=list)
+    required_roles: List[str] = dataclasses.field(default_factory=list)
+    required_groups: List[str] = dataclasses.field(default_factory=list)
+    denied_groups: List[str] = dataclasses.field(default_factory=list)
     block_surrogate_egress: bool = False
     require_command: Optional[str] = None
     after_paths: List[str] = dataclasses.field(default_factory=list)
@@ -191,6 +197,12 @@ class PolicyRule:
             "pattern": self.pattern,
             "exclude_pattern": self.exclude_pattern,
             "deny_tools": list(self.deny_tools),
+            "allow_tools": list(self.allow_tools) if self.allow_tools is not None else None,
+            "deny_access_modes": list(self.deny_access_modes),
+            "required_scopes": list(self.required_scopes),
+            "required_roles": list(self.required_roles),
+            "required_groups": list(self.required_groups),
+            "denied_groups": list(self.denied_groups),
             "block_surrogate_egress": self.block_surrogate_egress,
             "require": self.require_command,
             "after": list(self.after_paths),
@@ -246,6 +258,12 @@ class PolicyRule:
             pattern=data.get("pattern"),
             exclude_pattern=data.get("exclude_pattern"),
             deny_tools=_as_list(data.get("deny_tools")),
+            allow_tools=_as_list(data["allow_tools"]) if "allow_tools" in data and data.get("allow_tools") is not None else None,
+            deny_access_modes=_as_list(data.get("deny_access_modes")),
+            required_scopes=_as_list(data.get("required_scopes")),
+            required_roles=_as_list(data.get("required_roles")),
+            required_groups=_as_list(data.get("required_groups")),
+            denied_groups=_as_list(data.get("denied_groups")),
             block_surrogate_egress=bool(data.get("block_surrogate_egress", False)),
             require_command=data.get("require") or data.get("require_command"),
             after_paths=_as_list(data.get("after") or data.get("after_paths")),
@@ -687,7 +705,7 @@ def match_command_spec(segment: ShellSegment, spec: str) -> Tuple[bool, str, str
     Matches a `ShellSegment` against a pattern like:
       - `npm *`
       - `git push --force *`
-      - `git push theunfaithfulservant *`
+      - `git push personal-remote *`
       - `rm -rf /`
     Returns `(matched, program, args_str)`.
     """
@@ -1595,6 +1613,7 @@ class ZeroGuardEngine:
         arguments: Optional[Dict[str, Any]] = None,
         session_id: Optional[str] = None,
         has_surrogate_tokens: Optional[bool] = None,
+        access_mode: Optional[str] = None,
     ) -> EvaluationVerdict:
         t0 = time.perf_counter()
         sid = session_id or "__default__"
@@ -1610,8 +1629,22 @@ class ZeroGuardEngine:
             surrogate_present: Optional[bool] = has_surrogate_tokens
             serialized_args: Optional[str] = None
             matched: List[Tuple[PolicyRule, str, str]] = []
+            mode_norm = access_mode.strip().upper() if isinstance(access_mode, str) and access_mode.strip() else None
 
             for rule in tool_rules:
+                # Default-deny allow_tools (None = unset; [] = deny ALL)
+                if rule.allow_tools is not None:
+                    if not any(fnmatch.fnmatchcase(tool_name, pat) for pat in rule.allow_tools):
+                        matched.append((rule, tool_name, "ALLOWLIST_DENIED"))
+                        continue
+
+                # deny_access_modes check
+                if rule.deny_access_modes and mode_norm:
+                    denied_modes = {m.strip().upper() for m in rule.deny_access_modes if isinstance(m, str)}
+                    if mode_norm in denied_modes:
+                        matched.append((rule, tool_name, "ACCESS_MODE_DENIED"))
+                        continue
+
                 tool_patterns = rule.deny_tools or rule.deny
                 name_hit = (not tool_patterns) or any(fnmatch.fnmatchcase(tool_name, pat) for pat in tool_patterns)
                 if not name_hit:
@@ -1668,27 +1701,32 @@ class ZeroGuardEngine:
     def filter_allowed_tools(self, tools: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         """
         Pre-filters tool catalogs before HyperGate BM25 pruning, excluding tools
-        unconditionally denied by `when: tool` + `level: enforce` rules (not conditional
-        egress/pattern rules that depend on runtime arguments).
+        unconditionally denied by `when: tool` + `level: enforce` rules (including
+        explicit `allow_tools` allowlists where `[]` denies all tools).
         """
         with self._lock:
             tool_rules = self._rules_by_trigger.get(RuleTrigger.TOOL, [])
             hard_deny_patterns: List[str] = []
+            hard_allowlists: List[List[str]] = []
             for rule in tool_rules:
                 if (
                     rule.level == EnforcementLevel.ENFORCE
                     and not rule.block_surrogate_egress
                     and rule._compiled_pattern is None
                 ):
+                    if rule.allow_tools is not None:
+                        hard_allowlists.append(list(rule.allow_tools))
                     hard_deny_patterns.extend(rule.deny_tools or rule.deny)
 
-            if not hard_deny_patterns:
+            if not hard_deny_patterns and not hard_allowlists:
                 return tools
 
             filtered: List[Dict[str, Any]] = []
             for tool in tools:
                 name = tool.get("name") or tool.get("function", {}).get("name") or ""
                 if any(fnmatch.fnmatchcase(name, pat) for pat in hard_deny_patterns):
+                    continue
+                if any(not any(fnmatch.fnmatchcase(name, pat) for pat in al) for al in hard_allowlists):
                     continue
                 filtered.append(tool)
             return filtered
@@ -2526,6 +2564,11 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_diff.add_argument("--policy-diff", nargs=2, metavar=("BASE", "HEAD"), required=True)
     p_diff.add_argument("--json", action="store_true")
 
+    p_allow = sub.add_parser("test-allowlist", help="Run declarative must_allow/must_deny allowlist unit tests")
+    p_allow.add_argument("policy", help="Policy JSON file path")
+    p_allow.add_argument("--cases", required=True, help="JSON test matrix file with must_allow/must_deny cases")
+    p_allow.add_argument("--json", action="store_true")
+
     sub.add_parser("version", help="Print ZeroGuard version")
 
     args = parser.parse_args(argv)
@@ -2610,6 +2653,53 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
                 for v in res["violations"]:
                     print(f"WEAKENING BLOCKED: {v}")
         sys.exit(0 if res["passed"] else 1)
+
+    if args.cmd == "test-allowlist":
+        rules, diags = load_policy_file(args.policy)
+        if any(d.severity == "error" for d in diags):
+            print("Policy load failed with errors", file=sys.stderr)
+            sys.exit(1)
+        matrix = json.loads(Path(args.cases).read_text(encoding="utf-8"))
+        res = run_allowlist_tests(rules, matrix)
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(f"Allowlist tests: {res['passed_count']}/{res['total']} passed (ok={res['passed']})")
+            for f in res["failures"]:
+                print(f"  FAIL: {f}")
+        sys.exit(0 if res["passed"] else 1)
+
+
+def run_allowlist_tests(rules: Sequence[PolicyRule], cases: Dict[str, Any]) -> Dict[str, Any]:
+    """Runs deterministic must_allow / must_deny tool allowlist unit tests."""
+    engine = ZeroGuardEngine(rules=list(rules))
+    failures: List[str] = []
+    total = 0
+    passed_count = 0
+
+    for item in cases.get("must_allow", []):
+        total += 1
+        tool = item if isinstance(item, str) else str(item.get("tool", ""))
+        args = {} if isinstance(item, str) else (item.get("args") or {})
+        mode = None if isinstance(item, str) else item.get("access_mode")
+        v = engine.evaluate_tool_call(tool, args, access_mode=mode)
+        if v.allowed:
+            passed_count += 1
+        else:
+            failures.append(f"must_allow {tool!r} was denied ({v.rule_id}: {v.reason})")
+
+    for item in cases.get("must_deny", []):
+        total += 1
+        tool = item if isinstance(item, str) else str(item.get("tool", ""))
+        args = {} if isinstance(item, str) else (item.get("args") or {})
+        mode = None if isinstance(item, str) else item.get("access_mode")
+        v = engine.evaluate_tool_call(tool, args, access_mode=mode)
+        if not v.allowed:
+            passed_count += 1
+        else:
+            failures.append(f"must_deny {tool!r} was allowed")
+
+    return {"passed": len(failures) == 0, "total": total, "passed_count": passed_count, "failures": failures}
 
 
 if __name__ == "__main__":

@@ -101,6 +101,10 @@ pub struct PolicyRule {
     #[serde(default)]
     pub deny_tools: Vec<String>,
     #[serde(default)]
+    pub allow_tools: Option<Vec<String>>,
+    #[serde(default)]
+    pub deny_access_modes: Vec<String>,
+    #[serde(default)]
     pub block_surrogate_egress: bool,
     #[serde(default, alias = "require_command")]
     pub require: Option<String>,
@@ -230,6 +234,24 @@ impl PolicyRule {
             pattern: obj.get("pattern").and_then(Value::as_str).map(str::to_string),
             exclude_pattern: obj.get("exclude_pattern").and_then(Value::as_str).map(str::to_string),
             deny_tools: read_list("deny_tools"),
+            allow_tools: match obj.get("allow_tools") {
+                Some(Value::Null) | None => None,
+                Some(Value::Array(arr)) => Some(
+                    arr.iter()
+                        .filter_map(Value::as_str)
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect(),
+                ),
+                Some(Value::String(s)) => Some(
+                    s.split(',')
+                        .map(|x| x.trim().to_string())
+                        .filter(|x| !x.is_empty())
+                        .collect(),
+                ),
+                _ => Some(Vec::new()),
+            },
+            deny_access_modes: read_list("deny_access_modes"),
             block_surrogate_egress: obj.get("block_surrogate_egress").and_then(Value::as_bool).unwrap_or(false),
             require: obj
                 .get("require")
@@ -574,6 +596,12 @@ fn parse_rule_block(
         pattern: singles.get("pattern").cloned(),
         exclude_pattern: singles.get("exclude_pattern").cloned(),
         deny_tools: split_comma_list("deny_tools"),
+        allow_tools: if singles.contains_key("allow_tools") || multis.contains_key("allow_tools") {
+            Some(split_comma_list("allow_tools"))
+        } else {
+            None
+        },
+        deny_access_modes: split_comma_list("deny_access_modes"),
         block_surrogate_egress: singles.get("block_surrogate_egress").map(|s| s == "true").unwrap_or(false),
         require: singles.get("require").cloned(),
         after: split_comma_list("after"),
@@ -1285,6 +1313,12 @@ impl ZeroGuardEngine {
             .collect();
         let mut matched = Vec::new();
         for rule in tool_rules {
+            if let Some(ref allow) = rule.allow_tools {
+                if !allow.iter().any(|p| glob_match(p, tool_name)) {
+                    matched.push((rule, tool_name.to_string(), "ALLOWLIST_DENIED".to_string()));
+                    continue;
+                }
+            }
             let pats = if rule.deny_tools.is_empty() { &rule.deny } else { &rule.deny_tools };
             let name_hit = pats.is_empty() || pats.iter().any(|p| glob_match(p, tool_name));
             if !name_hit {

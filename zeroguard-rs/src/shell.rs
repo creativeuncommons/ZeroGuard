@@ -53,26 +53,38 @@ fn basename_str(s: &str) -> String {
 }
 
 pub fn glob_match(pattern: &str, text: &str) -> bool {
-    let p: Vec<char> = pattern.chars().collect();
-    let t: Vec<char> = text.chars().collect();
-    let (m, n) = (p.len(), t.len());
-    let mut dp = vec![vec![false; n + 1]; m + 1];
-    dp[0][0] = true;
-    for i in 1..=m {
-        if p[i - 1] == '*' {
-            dp[i][0] = dp[i - 1][0];
-        }
-    }
-    for i in 1..=m {
-        for j in 1..=n {
-            if p[i - 1] == '*' {
-                dp[i][j] = dp[i - 1][j] || dp[i][j - 1];
-            } else if p[i - 1] == '?' || p[i - 1] == t[j - 1] {
-                dp[i][j] = dp[i - 1][j - 1];
+    let (mut pi, mut ti) = (0usize, 0usize);
+    let mut star_idx: Option<usize> = None;
+    let mut match_idx: usize = 0;
+    while let Some(tc) = text[ti..].chars().next() {
+        if let Some(pc) = pattern[pi..].chars().next() {
+            if pc == '*' {
+                star_idx = Some(pi);
+                match_idx = ti;
+                pi += 1;
+                continue;
+            }
+            if pc == '?' || pc == tc {
+                pi += pc.len_utf8();
+                ti += tc.len_utf8();
+                continue;
             }
         }
+        if let Some(si) = star_idx {
+            pi = si + 1;
+            if let Some(mc) = text[match_idx..].chars().next() {
+                match_idx += mc.len_utf8();
+                ti = match_idx;
+                continue;
+            }
+            return false;
+        }
+        return false;
     }
-    dp[m][n]
+    while pattern[pi..].starts_with('*') {
+        pi += 1;
+    }
+    pi == pattern.len()
 }
 
 fn tokenize_shell(command: &str) -> Vec<(String, bool)> {
