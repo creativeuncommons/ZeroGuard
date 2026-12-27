@@ -2364,7 +2364,7 @@ def handle_hook_event(
     state_dir: Optional[os.PathLike[str] | str] = None,
 ) -> Tuple[int, str]:
     """
-    Translates native coding-agent hook payloads (`antigravity`, `claude`, `codex`) into
+    Translates native coding-agent hook payloads (`antigravity`, `claude`, `codex`, `hermes`) into
     deterministic `ZeroGuard` policy decisions.
 
     Antigravity safety invariant:
@@ -2495,6 +2495,95 @@ def handle_hook_event(
 
         return 0, "{}"
 
+    if h in ("hermes", "hermes-agent", "hermes_agent"):
+        session_id = str(payload.get("session_id") or payload.get("conversation_id") or "hermes_default")
+
+        if ev_norm == "sessionstart":
+            return 0, "{}"
+
+        if ev_norm in ("pretoolcall", "pretooluse"):
+            tname = str(payload.get("tool_name") or payload.get("tool") or payload.get("name") or "")
+            raw_args = (
+                payload.get("tool_input")
+                if isinstance(payload.get("tool_input"), dict)
+                else payload.get("arguments")
+                if isinstance(payload.get("arguments"), dict)
+                else payload.get("args")
+                if isinstance(payload.get("args"), dict)
+                else payload.get("input")
+                if isinstance(payload.get("input"), dict)
+                else {}
+            )
+            verdict: Optional[EvaluationVerdict] = None
+            if tname in ("terminal", "bash", "Bash", "shell", "run_command", "execute_command"):
+                cmd = str(raw_args.get("command") or raw_args.get("cmd") or raw_args.get("CommandLine") or "")
+                if cmd:
+                    verdict = engine.evaluate_command(cmd, session_id=session_id, cwd=cwd)
+            elif tname in ("write_file", "edit_file", "patch", "apply_patch", "replace_file", "Write", "Edit"):
+                fpath = str(raw_args.get("path") or raw_args.get("file_path") or raw_args.get("target_file") or "")
+                if fpath:
+                    verdict = engine.evaluate_write(fpath, session_id=session_id)
+            else:
+                verdict = engine.evaluate_tool_call(tname, raw_args, session_id=session_id)
+
+            if verdict is None:
+                return 0, ""
+            if verdict.decision == PolicyDecision.DENY:
+                reason = _record_session_denial_and_maybe_escalate(sdir, session_id, verdict.rule_id, verdict.reason)
+                return 2, json.dumps({"decision": "deny", "reason": reason})
+            if verdict.decision == PolicyDecision.ASK:
+                reason = _record_session_denial_and_maybe_escalate(sdir, session_id, verdict.rule_id, verdict.reason)
+                return 2, json.dumps({"decision": "ask", "reason": reason})
+            if verdict.decision == PolicyDecision.WARN:
+                return 0, json.dumps({"systemMessage": verdict.reason})
+            return 0, ""
+
+        if ev_norm == "prellmcall":
+            verdict = engine.evaluate_tool_call("llm_request", payload, session_id=session_id)
+            if verdict.decision == PolicyDecision.DENY:
+                reason = _record_session_denial_and_maybe_escalate(sdir, session_id, verdict.rule_id, verdict.reason)
+                return 2, json.dumps({"decision": "deny", "reason": reason})
+            if verdict.decision == PolicyDecision.ASK:
+                reason = _record_session_denial_and_maybe_escalate(sdir, session_id, verdict.rule_id, verdict.reason)
+                return 2, json.dumps({"decision": "ask", "reason": reason})
+            if verdict.decision == PolicyDecision.WARN:
+                return 0, json.dumps({"systemMessage": verdict.reason})
+            return 0, ""
+
+        if ev_norm in ("posttoolcall", "posttooluse"):
+            tname = str(payload.get("tool_name") or payload.get("tool") or payload.get("name") or "")
+            raw_args = (
+                payload.get("tool_input")
+                if isinstance(payload.get("tool_input"), dict)
+                else payload.get("arguments")
+                if isinstance(payload.get("arguments"), dict)
+                else payload.get("args")
+                if isinstance(payload.get("args"), dict)
+                else payload.get("input")
+                if isinstance(payload.get("input"), dict)
+                else {}
+            )
+            if tname in ("write_file", "edit_file", "patch", "apply_patch", "replace_file", "Write", "Edit"):
+                fpath = str(raw_args.get("path") or raw_args.get("file_path") or raw_args.get("target_file") or "")
+                if fpath:
+                    _update_agy_session_state(sdir, session_id, edited_path=fpath)
+            elif tname in ("terminal", "bash", "Bash", "shell", "run_command", "execute_command"):
+                cmd = str(raw_args.get("command") or raw_args.get("cmd") or raw_args.get("CommandLine") or "")
+                resp = payload.get("tool_response")
+                exit_code = payload.get("exit_code")
+                if exit_code is None and isinstance(resp, dict):
+                    exit_code = resp.get("exit_code", resp.get("returncode"))
+                has_err = bool(payload.get("error") or (isinstance(resp, dict) and resp.get("is_error")))
+                try:
+                    ec_ok = exit_code is None or int(exit_code) == 0
+                except (TypeError, ValueError):
+                    ec_ok = False
+                if not has_err and cmd and ec_ok:
+                    _update_agy_session_state(sdir, session_id, passed_command=cmd)
+            return 0, "{}"
+
+        return 0, ""
+
     # Claude Code / Codex CLI contract
     session_id = str(payload.get("session_id") or f"{h}_default")
     if ev_norm == "pretooluse":
@@ -2587,8 +2676,8 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_try.add_argument("--json", action="store_true", help="Emit JSON verdict")
 
     p_hook = sub.add_parser("hook", help="Handle a coding-agent lifecycle hook event on stdin")
-    p_hook.add_argument("event", help="PreToolUse | PostToolUse | PostInvocation | Stop | SessionStart")
-    p_hook.add_argument("--harness", default="antigravity", help="antigravity | claude | codex")
+    p_hook.add_argument("event", help="PreToolUse | PostToolUse | PostInvocation | Stop | SessionStart | pre_tool_call | post_tool_call | pre_llm_call | session_start")
+    p_hook.add_argument("--harness", default="antigravity", help="antigravity | claude | codex | hermes")
     p_hook.add_argument("--policy", action="append", default=[], help="Explicit policy source path(s)")
     p_hook.add_argument("--state-dir", default=None, help="Override ZeroGuard state directory")
 

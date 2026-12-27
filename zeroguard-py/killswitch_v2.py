@@ -140,7 +140,10 @@ def _check_sqlite_wal_safety(*, single_coordinator: bool = False, vendor_backpor
 
 
 def _canon_dumps(obj: Any) -> str:
-    from zeromcp_jcs import jcs_dumps
+    try:
+        from zeromcp_jcs import jcs_dumps
+    except ImportError:
+        from zeromcp.zeromcp_jcs import jcs_dumps
     return jcs_dumps(obj)
 
 

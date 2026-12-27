@@ -20,7 +20,7 @@ fn main() {
         }
         "hook" => {
             let Some(event) = args.get(1) else {
-                eprintln!("usage: zeroguard hook <Event> [--harness antigravity|claude|codex]");
+                eprintln!("usage: zeroguard hook <Event> [--harness antigravity|claude|codex|hermes]");
                 process::exit(2);
             };
             let mut harness = "antigravity".to_string();

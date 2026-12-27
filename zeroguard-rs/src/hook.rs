@@ -383,6 +383,185 @@ pub fn handle_hook_event(
         }
     }
 
+    if matches!(h.as_str(), "hermes" | "hermes-agent" | "hermes_agent") {
+        let session_id = payload
+            .get("session_id")
+            .or_else(|| payload.get("conversation_id"))
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("hermes_default");
+
+        if ev_norm == "sessionstart" {
+            return (0, "{}".into());
+        }
+
+        if matches!(ev_norm.as_str(), "pretoolcall" | "pretooluse") {
+            let tname = payload
+                .get("tool_name")
+                .or_else(|| payload.get("tool"))
+                .or_else(|| payload.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let tinput = payload
+                .get("tool_input")
+                .filter(|v| v.is_object())
+                .or_else(|| payload.get("arguments").filter(|v| v.is_object()))
+                .or_else(|| payload.get("args").filter(|v| v.is_object()))
+                .or_else(|| payload.get("input").filter(|v| v.is_object()))
+                .cloned()
+                .unwrap_or(json!({}));
+
+            let verdict = if matches!(
+                tname,
+                "terminal" | "bash" | "Bash" | "shell" | "run_command" | "execute_command"
+            ) {
+                let cmd = tinput
+                    .get("command")
+                    .or_else(|| tinput.get("cmd"))
+                    .or_else(|| tinput.get("CommandLine"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if cmd.is_empty() {
+                    return (0, String::new());
+                }
+                engine.evaluate_command(cmd, Some(session_id))
+            } else if matches!(
+                tname,
+                "write_file" | "edit_file" | "patch" | "apply_patch" | "replace_file" | "Write" | "Edit"
+            ) {
+                let fpath = tinput
+                    .get("path")
+                    .or_else(|| tinput.get("file_path"))
+                    .or_else(|| tinput.get("target_file"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                if fpath.is_empty() {
+                    return (0, String::new());
+                }
+                engine.evaluate_write(fpath, Some(session_id))
+            } else {
+                engine.evaluate_tool_call(tname, &tinput, Some(session_id))
+            };
+
+            return match verdict.decision {
+                PolicyDecision::Deny => {
+                    let reason = record_session_denial_and_maybe_escalate(
+                        &state_dir,
+                        session_id,
+                        verdict.rule_id.as_deref(),
+                        &verdict.reason,
+                    );
+                    (2, json!({"decision": "deny", "reason": reason}).to_string())
+                }
+                PolicyDecision::Ask => {
+                    let reason = record_session_denial_and_maybe_escalate(
+                        &state_dir,
+                        session_id,
+                        verdict.rule_id.as_deref(),
+                        &verdict.reason,
+                    );
+                    (2, json!({"decision": "ask", "reason": reason}).to_string())
+                }
+                PolicyDecision::Warn => (0, json!({"systemMessage": verdict.reason}).to_string()),
+                PolicyDecision::Allow => (0, String::new()),
+            };
+        }
+
+        if ev_norm == "prellmcall" {
+            let verdict = engine.evaluate_tool_call("llm_request", &payload, Some(session_id));
+            return match verdict.decision {
+                PolicyDecision::Deny => {
+                    let reason = record_session_denial_and_maybe_escalate(
+                        &state_dir,
+                        session_id,
+                        verdict.rule_id.as_deref(),
+                        &verdict.reason,
+                    );
+                    (2, json!({"decision": "deny", "reason": reason}).to_string())
+                }
+                PolicyDecision::Ask => {
+                    let reason = record_session_denial_and_maybe_escalate(
+                        &state_dir,
+                        session_id,
+                        verdict.rule_id.as_deref(),
+                        &verdict.reason,
+                    );
+                    (2, json!({"decision": "ask", "reason": reason}).to_string())
+                }
+                PolicyDecision::Warn => (0, json!({"systemMessage": verdict.reason}).to_string()),
+                PolicyDecision::Allow => (0, String::new()),
+            };
+        }
+
+        if matches!(ev_norm.as_str(), "posttoolcall" | "posttooluse") {
+            let tname = payload
+                .get("tool_name")
+                .or_else(|| payload.get("tool"))
+                .or_else(|| payload.get("name"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let tinput = payload
+                .get("tool_input")
+                .filter(|v| v.is_object())
+                .or_else(|| payload.get("arguments").filter(|v| v.is_object()))
+                .or_else(|| payload.get("args").filter(|v| v.is_object()))
+                .or_else(|| payload.get("input").filter(|v| v.is_object()))
+                .cloned()
+                .unwrap_or(json!({}));
+            if matches!(
+                tname,
+                "write_file" | "edit_file" | "patch" | "apply_patch" | "replace_file" | "Write" | "Edit"
+            ) {
+                if let Some(fpath) = tinput
+                    .get("path")
+                    .or_else(|| tinput.get("file_path"))
+                    .or_else(|| tinput.get("target_file"))
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                {
+                    update_agy_session_state(&state_dir, session_id, Some(fpath), None);
+                }
+            } else if matches!(
+                tname,
+                "terminal" | "bash" | "Bash" | "shell" | "run_command" | "execute_command"
+            ) {
+                let cmd = tinput
+                    .get("command")
+                    .or_else(|| tinput.get("cmd"))
+                    .or_else(|| tinput.get("CommandLine"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                let resp = payload.get("tool_response");
+                let has_top_err = payload
+                    .get("error")
+                    .map(|v| match v {
+                        Value::Null => false,
+                        Value::Bool(b) => *b,
+                        Value::String(s) => !s.trim().is_empty(),
+                        _ => true,
+                    })
+                    .unwrap_or(false);
+                let has_resp_err = resp
+                    .and_then(|r| r.get("is_error"))
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
+                let exit_val = payload.get("exit_code").or_else(|| {
+                    resp.and_then(|r| r.get("exit_code").or_else(|| r.get("returncode")))
+                });
+                let ec_ok = match exit_val {
+                    None | Some(Value::Null) => true,
+                    Some(v) => v.as_i64().map(|c| c == 0).unwrap_or(false),
+                };
+                if !has_top_err && !has_resp_err && !cmd.is_empty() && ec_ok {
+                    update_agy_session_state(&state_dir, session_id, None, Some(cmd));
+                }
+            }
+            return (0, "{}".into());
+        }
+
+        return (0, String::new());
+    }
+
     // Claude / Codex fallback hook protocol
     let default_sid = format!("{h}_default");
     let session_id = payload

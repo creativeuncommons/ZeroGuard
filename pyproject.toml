@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "creativeuncommons-zeroguard"
+version = "2.0.0"
+authors = [{ name = "J.C. Van Ocker", email = "jc@creativeuncommonssoftware.com" }]
+description = "Zero-dependency deterministic policy firewall, shell lexer, skill typechecker, killswitch, and multi-harness hook runtime."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT OR Apache-2.0" }
+dependencies = []
+
+[project.urls]
+Homepage = "https://creativeuncommonssoftware.com/zerostack/"
+Repository = "https://github.com/creativeuncommons/ZeroGuard.git"
+Issues = "https://github.com/creativeuncommons/ZeroGuard/issues"
+
+[project.scripts]
+zeroguard = "zeroguard.cli:main"
+
+[tool.setuptools]
+packages = ["zeroguard"]
+
+[tool.setuptools.package-dir]
+zeroguard = "zeroguard-py"

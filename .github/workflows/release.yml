@@ -1,0 +1,78 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  build-python:
+    name: Build ZeroGuard Python Wheel & Sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --upgrade build twine
+      - run: python3 -m build --outdir dist
+      - run: python3 -m twine check dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zeroguard-python
+          path: dist/*
+
+  build-rust:
+    name: Build ZeroGuard Binary (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            bin: zeroguard
+            ext: ""
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            bin: zeroguard
+            ext: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin: zeroguard.exe
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test & build
+        working-directory: zeroguard-rs
+        run: cargo test --locked && cargo build --release --locked
+      - name: Stage binary
+        shell: bash
+        run: |
+          mkdir -p release-bin
+          cp "zeroguard-rs/target/release/${{ matrix.bin }}" "release-bin/zeroguard-${{ matrix.target }}${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zeroguard-${{ matrix.target }}
+          path: release-bin/*
+
+  github-release:
+    name: Publish GitHub Release
+    needs: [build-python, build-rust]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - run: (cd artifacts && sha256sum * > SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*

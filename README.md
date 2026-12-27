@@ -45,21 +45,27 @@ ZeroGuard closes that gap deterministically—for **both individual coding-agent
 
 ## Two Ways to Start (30 Seconds)
 
-### Option A — Non-Enterprise / Solo Coding-Agent Setup (Antigravity, Claude Code, Codex CLI)
+### Option A — Non-Enterprise / Solo Coding-Agent Setup (Antigravity, Claude Code, Codex CLI, Hermes Agent)
 
 ```bash
 # 1. Build native 2.8 MB Rust binary (or run zeroguard-py/cli.py directly with Python 3.10+)
 cd zeroguard-rs && cargo build --release && cd ..
 
-# 2. Lint your existing AGENTS.md / CLAUDE.md / .agents/skills/
+# 2. Lint your existing AGENTS.md / CLAUDE.md / .agents/skills/ / ~/.hermes/skills/
 ./zeroguard-rs/target/release/zeroguard lint AGENTS.md .agents/skills
 
 # 3. Dry-run commands or writes without executing anything
 ./zeroguard-rs/target/release/zeroguard try --policy .zeroguard/policy.json "sh -c 'npm install lodash'"
 
-# 4. Grant a temporary 1-use override without disabling the rule
+# 4. Run native lifecycle hooks (--harness antigravity | claude | codex | hermes)
+echo '{"tool_name":"terminal","arguments":{"command":"git status"}}' | \
+  ./zeroguard-rs/target/release/zeroguard hook pre_tool_call --harness hermes --policy .zeroguard/policy.json
+
+# 5. Grant a temporary 1-use override without disabling the rule
 ./zeroguard-rs/target/release/zeroguard approve "rm -rf build/*" --ttl 120 --uses 1 --reason "Clean build"
 ```
+
+See [SECURITY.md](SECURITY.md) for vulnerability reporting and patch targets, and [ZeroStack HARNESS_INTEGRATIONS.md](https://github.com/creativeuncommons/ZeroStack/blob/main/docs/HARNESS_INTEGRATIONS.md) for full copy-paste configs.
 
 ### Option B — Enterprise ZeroStack Python SDK (`0` External Dependencies)
 

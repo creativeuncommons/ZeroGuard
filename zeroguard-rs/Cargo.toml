@@ -1,10 +1,12 @@
 [package]
 name = "zeroguard-rs"
-version = "0.1.0"
+version = "2.0.0"
 edition = "2021"
 description = "Deterministic sub-millisecond policy firewall, skill typechecker, and multi-harness hook runtime in Rust"
 license = "MIT OR Apache-2.0"
-authors = ["CreativeUnCommons Engineering"]
+authors = ["J.C. Van Ocker <jc@creativeuncommonssoftware.com>"]
+repository = "https://github.com/creativeuncommons/ZeroGuard"
+homepage = "https://creativeuncommonssoftware.com/zerostack/"
 
 [dependencies]
 regex = "1.10"

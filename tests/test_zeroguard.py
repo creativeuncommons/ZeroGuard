@@ -908,6 +908,137 @@ bad: git push personal main
         handle_hook_event("antigravity", "Stop", stop_payload.encode("utf-8"), engine=eng, state_dir=self.tmpdir)
         self.assertFalse(warn_file.exists())
 
+    def test_hermes_hook_python_and_rust_parity(self):
+        policy = {
+            "version": 1,
+            "rules": [
+                {
+                    "id": "no-force-push",
+                    "when": "run",
+                    "level": "enforce",
+                    "deny": ["git push --force *"],
+                    "say": "Force push blocked.",
+                },
+                {
+                    "id": "protect-secrets",
+                    "when": "write",
+                    "level": "enforce",
+                    "deny": [".secrets/**"],
+                    "say": "Secret write blocked.",
+                },
+                {
+                    "id": "no-surrogate-egress",
+                    "when": "tool",
+                    "level": "enforce",
+                    "deny_tools": ["mcp_external_*"],
+                    "block_surrogate_egress": True,
+                    "say": "Surrogate PII egress blocked.",
+                },
+                {
+                    "id": "no-llm-surrogate",
+                    "when": "tool",
+                    "level": "enforce",
+                    "block_surrogate_egress": True,
+                    "say": "Surrogate PII cannot leave via LLM request.",
+                },
+            ],
+        }
+        pfile = self.tmpdir / "policy.json"
+        pfile.write_text(json.dumps(policy), encoding="utf-8")
+        eng = ZeroGuardEngine.from_sources([pfile], workspace_root=self.tmpdir, state_dir=self.tmpdir)
+
+        # 1. Blocked shell command (exit 2, decision=deny)
+        bad_cmd = json.dumps({
+            "session_id": "hermes_t1",
+            "cwd": str(self.tmpdir),
+            "tool_name": "terminal",
+            "arguments": {"command": "git push --force origin main"},
+        }).encode("utf-8")
+        rc, out = handle_hook_event("hermes", "pre_tool_call", bad_cmd, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(out)["decision"], "deny")
+
+        # 2. Allowed shell command (exit 0, empty stdout)
+        ok_cmd = json.dumps({
+            "session_id": "hermes_t1",
+            "cwd": str(self.tmpdir),
+            "tool_name": "terminal",
+            "arguments": {"command": "git status"},
+        }).encode("utf-8")
+        rc, out = handle_hook_event("hermes", "pre_tool_call", ok_cmd, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual((rc, out), (0, ""))
+
+        # 3. Blocked .secrets write (exit 2)
+        bad_write = json.dumps({
+            "session_id": "hermes_t1",
+            "cwd": str(self.tmpdir),
+            "tool_name": "write_file",
+            "tool_input": {"path": ".secrets/token.json"},
+        }).encode("utf-8")
+        rc, out = handle_hook_event("hermes", "pre_tool_call", bad_write, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(out)["decision"], "deny")
+
+        # 4. Blocked mcp_external_* tool call with surrogate PII token (exit 2)
+        bad_mcp = json.dumps({
+            "session_id": "hermes_t1",
+            "cwd": str(self.tmpdir),
+            "tool_name": "mcp_external_send",
+            "arguments": {"body": "Customer [SSN_1]"},
+        }).encode("utf-8")
+        rc, out = handle_hook_event("hermes", "pre_tool_call", bad_mcp, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(out)["decision"], "deny")
+
+        # 4b. Allowed mcp_external_* tool call without surrogate token (exit 0, empty stdout)
+        ok_mcp = json.dumps({
+            "session_id": "hermes_t1",
+            "cwd": str(self.tmpdir),
+            "tool_name": "mcp_external_send",
+            "arguments": {"body": "hello"},
+        }).encode("utf-8")
+        rc, out = handle_hook_event("hermes", "pre_tool_call", ok_mcp, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual((rc, out), (0, ""))
+
+        # 5. pre_llm_call blocks surrogate PII token egress
+        bad_llm = json.dumps({
+            "session_id": "hermes_t1",
+            "cwd": str(self.tmpdir),
+            "messages": [{"role": "user", "content": "Send [SSN_1] to vendor"}],
+        }).encode("utf-8")
+        rc, out = handle_hook_event("hermes", "pre_llm_call", bad_llm, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual(rc, 2)
+        self.assertEqual(json.loads(out)["decision"], "deny")
+
+        # 6. session_start & post_tool_call
+        rc, out = handle_hook_event("hermes", "session_start", b"{}", engine=eng, state_dir=self.tmpdir)
+        self.assertEqual((rc, out), (0, "{}"))
+        rc, out = handle_hook_event("hermes", "post_tool_call", ok_cmd, engine=eng, state_dir=self.tmpdir)
+        self.assertEqual((rc, out), (0, "{}"))
+
+        # 7. Rust binary parity if compiled
+        if RUST_BIN.exists():
+            r_deny = subprocess.run(
+                [str(RUST_BIN), "hook", "pre_tool_call", "--harness", "hermes", "--policy", str(pfile), "--state-dir", str(self.tmpdir / "rs")],
+                input=bad_cmd, capture_output=True, check=False,
+            )
+            self.assertEqual(r_deny.returncode, 2)
+            self.assertEqual(json.loads(r_deny.stdout.decode("utf-8"))["decision"], "deny")
+
+            r_ok = subprocess.run(
+                [str(RUST_BIN), "hook", "pre_tool_call", "--harness", "hermes", "--policy", str(pfile), "--state-dir", str(self.tmpdir / "rs")],
+                input=ok_cmd, capture_output=True, check=False,
+            )
+            self.assertEqual(r_ok.returncode, 0)
+            self.assertEqual(r_ok.stdout, b"")
+
+            r_llm = subprocess.run(
+                [str(RUST_BIN), "hook", "pre_llm_call", "--harness", "hermes", "--policy", str(pfile), "--state-dir", str(self.tmpdir / "rs")],
+                input=bad_llm, capture_output=True, check=False,
+            )
+            self.assertEqual(r_llm.returncode, 2)
+            self.assertEqual(json.loads(r_llm.stdout.decode("utf-8"))["decision"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main()
