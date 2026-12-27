@@ -1382,3 +1382,140 @@ fn test_gate_g3_runtime_vectors() {
     assert!(bl.expire_at("r_ttl", 1500).is_ok());
     assert_eq!(bl.scopes["team:t_cfg"].reserved, 0);
 }
+
+#[test]
+fn test_gate_g4_runtime_vectors() {
+    use std::collections::{HashMap, HashSet};
+    use zeroguard::g4_runtime::{
+        acl_filter_graph_traversal_rs, classify_otlp_response_rs, verify_audit_chain_rs,
+        AuditChainEventRs, GraphIdentityRs, GroupMembershipStateRs, SymbolAclRs,
+    };
+
+    let v = load_vectors();
+    let g4 = &v["gate_g4_conformance"];
+
+    // 1. Audit chain verification vectors
+    for case in g4["audit_chain_cases"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let events: Vec<AuditChainEventRs> = case["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| AuditChainEventRs {
+                seq_no: e["seq_no"].as_i64().unwrap(),
+                event_id: e["event_id"].as_str().unwrap().to_string(),
+                tenant_id: e["tenant_id"].as_str().unwrap().to_string(),
+                event_class: e["event_class"].as_str().unwrap().to_string(),
+                event_type: e["event_type"].as_str().unwrap().to_string(),
+                actor_principal: e["actor_principal"].as_str().unwrap().to_string(),
+                occurred_at_ms: e["occurred_at_ms"].as_i64().unwrap(),
+                salted_payload_digest: e["salted_payload_digest"].as_str().unwrap().to_string(),
+                tombstone_target_event_id: e["tombstone_target_event_id"].as_str().map(String::from),
+                prev_hash: e["prev_hash"].as_str().unwrap().to_string(),
+                event_hash: e["event_hash"].as_str().unwrap().to_string(),
+            })
+            .collect();
+        let mut payloads: HashMap<String, (String, Vec<u8>)> = HashMap::new();
+        for (k, val) in case["payloads"].as_object().unwrap() {
+            payloads.insert(
+                k.clone(),
+                (
+                    val["salt_b64"].as_str().unwrap().to_string(),
+                    val["payload_utf8"].as_str().unwrap().as_bytes().to_vec(),
+                ),
+            );
+        }
+        let res = verify_audit_chain_rs(&events, &payloads);
+        assert_eq!(res.chain_integrity_ok, case["expected_chain_ok"].as_bool().unwrap(), "{}", id);
+        assert_eq!(res.available_count, case["expected_available"].as_u64().unwrap() as usize, "{}", id);
+        assert_eq!(res.erased_tombstone_count, case["expected_erased_tombstone"].as_u64().unwrap() as usize, "{}", id);
+        assert_eq!(res.missing_unexplained_count, case["expected_missing_unexplained"].as_u64().unwrap() as usize, "{}", id);
+        assert_eq!(res.digest_mismatch_count, case["expected_digest_mismatch"].as_u64().unwrap() as usize, "{}", id);
+        assert_eq!(res.error_code, case["expected_error"].as_str(), "{}", id);
+    }
+
+    // 2. OTLP partialSuccess classification vectors
+    for case in g4["otlp_classification_cases"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let got = classify_otlp_response_rs(
+            case["status"].as_u64().unwrap() as u16,
+            case["rejected"].as_u64().unwrap() as usize,
+            case["sent"].as_u64().unwrap() as usize,
+            case["attempt"].as_u64().unwrap() as usize,
+            case["max_attempts"].as_u64().unwrap() as usize,
+        );
+        assert_eq!(got, case["expected"].as_str().unwrap(), "{}", id);
+    }
+
+    // 3. ACL-first AST code graph traversal vectors
+    let to_set = |val: &Value| -> HashSet<String> {
+        val.as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect()
+    };
+    for case in g4["ast_acl_traversal_cases"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let mut nodes: HashMap<String, SymbolAclRs> = HashMap::new();
+        for (nid, a) in case["nodes"].as_object().unwrap() {
+            nodes.insert(
+                nid.clone(),
+                SymbolAclRs {
+                    tenant_id: a["tenant_id"].as_str().unwrap().to_string(),
+                    required_scopes: to_set(&a["required_scopes"]),
+                    required_groups: to_set(&a["required_groups"]),
+                    denied_groups: to_set(&a["denied_groups"]),
+                    allowed_principals: to_set(&a["allowed_principals"]),
+                },
+            );
+        }
+        let edges: Vec<(String, String)> = case["edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e[0].as_str().unwrap().to_string(), e[1].as_str().unwrap().to_string()))
+            .collect();
+        let ident_v = &case["identity"];
+        let gms = if ident_v["group_membership_state"].as_str().unwrap() == "KNOWN" {
+            GroupMembershipStateRs::Known
+        } else {
+            GroupMembershipStateRs::Unknown
+        };
+        let identity = GraphIdentityRs {
+            tenant_id: ident_v["tenant_id"].as_str().unwrap().to_string(),
+            principal_id: ident_v["principal_id"].as_str().unwrap().to_string(),
+            scopes: to_set(&ident_v["scopes"]),
+            groups: to_set(&ident_v["groups"]),
+            group_membership_state: gms,
+        };
+        let seeds: Vec<String> = case["seeds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s.as_str().unwrap().to_string())
+            .collect();
+        let (kept_n, kept_e) = acl_filter_graph_traversal_rs(
+            &nodes,
+            &edges,
+            &identity,
+            &seeds,
+            case["max_hops"].as_u64().unwrap() as usize,
+            case["max_nodes"].as_u64().unwrap() as usize,
+        );
+        let exp_n: Vec<String> = case["expected_nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_str().unwrap().to_string())
+            .collect();
+        let exp_e: Vec<(String, String)> = case["expected_edges"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| (e[0].as_str().unwrap().to_string(), e[1].as_str().unwrap().to_string()))
+            .collect();
+        assert_eq!(kept_n, exp_n, "nodes mismatch on {}", id);
+        assert_eq!(kept_e, exp_e, "edges mismatch on {}", id);
+    }
+}

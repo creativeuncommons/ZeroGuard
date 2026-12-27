@@ -1,5 +1,6 @@
 pub mod conformance;
 pub mod g3_runtime;
+pub mod g4_runtime;
 pub mod gateway_policy;
 pub mod hook;
 pub mod lint;
