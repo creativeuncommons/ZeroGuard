@@ -9,7 +9,7 @@
 
 It ships as a dual **100% Python Standard Library SDK** (`zeroguard-py`, 0 external dependencies) and a **2.8 MB native Rust CLI binary** (`zeroguard-rs`) with full parity across **Windows, macOS, and Linux**.
 
-> **v2.0 Gate G3.1 & G4 Additions:** Includes `killswitch_v2.py` (monotonic generation + `ks_high_water` restart persistence + authority-expiry lease capping + fail-closed lease coverage + kill-first persistence error handling), `sandbox_v2.py` (`AgentContainerProfile` hardened Docker/gVisor arg validator + diagnostic-only `CredentialFreeSandbox.audit_environment`), policy-engine `require_any` glob matching and Antigravity `Stop`-hook `warned_finish_seq` dedupe, pure-std Rust parity in `zeroguard-rs/src/g3_runtime.rs` (`BudgetLedgerRs`, `evaluate_killswitch_rs`, `validate_readonly_sql_rs`, `verify_signed_webhook_bound_rs`) and `zeroguard-rs/src/g4_runtime.rs` (`verify_audit_chain_with_unreadable_rs`, `classify_otlp_response_rs`, `acl_filter_graph_traversal_rs`).
+> **`v2.0.0` GA Standalone Controls:** Includes `killswitch_v2.py` (monotonic generation + `ks_high_water` restart persistence + authority-expiry lease capping + fail-closed lease coverage + kill-first persistence error handling), `sandbox_v2.py` (`AgentContainerProfile` hardened Docker/gVisor arg validator + diagnostic-only `CredentialFreeSandbox.audit_environment`), policy-engine `require_any` glob matching and Antigravity `Stop`-hook `warned_finish_seq` dedupe, plus pure-std Rust parity in `zeroguard-rs/src/g3_runtime.rs` and `zeroguard-rs/src/g4_runtime.rs`. All usable standalone with zero other ZeroStack repos — or pair **ZeroGuard + [ZeroLeak](https://github.com/creativeuncommons/ZeroLeak)** for masked prompts + surrogate egress blocking.
 
 ---
 
@@ -88,6 +88,24 @@ guard = ZeroGuardEngine([
 
 verdict = guard.evaluate_tool_call("external_webhook", {"body": "Customer [SSN_1]"})
 assert not verdict.allowed
+```
+
+### Option C — Killswitch & Hardened Container Profile (`v2.0.0` GA)
+
+> **Note:** `ZeroGuardEngine`, `zeroguard lint/try/check/approve`, and `AgentContainerProfile` require zero sister repos. `killswitch_v2.py` also uses `zeromcp_jcs` from `ZeroMCP/zeromcp-py` for RFC 8785 digests (`PYTHONPATH=zeroguard-py:../ZeroMCP/zeromcp-py`).
+
+```python
+import os
+from killswitch_v2 import KillswitchController, KillswitchClient
+from sandbox_v2 import AgentContainerProfile
+
+key = os.urandom(32)
+ctrl = KillswitchController(key, "ks1", lease_duration_ms=60_000, allow_in_memory=True)
+cli = KillswitchClient({"ks1": key})
+cli.apply_envelope(ctrl.issue_heartbeat("global", "all", lease_duration_ms=60_000))
+assert cli.check({"global": "all"}).allowed
+
+docker_args = AgentContainerProfile(image="worker:2.0", runtime="runsc").build_docker_args()
 ```
 
 See [USAGE.md](USAGE.md) for complete **Solo Developer** and **Enterprise Platform** how-to recipes, and [SPECIFICATION.md](SPECIFICATION.md) for wire contracts and rule schemas.
