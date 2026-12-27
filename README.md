@@ -57,11 +57,14 @@ cd zeroguard-rs && cargo build --release && cd ..
 # 3. Dry-run commands or writes without executing anything
 ./zeroguard-rs/target/release/zeroguard try --policy .zeroguard/policy.json "sh -c 'npm install lodash'"
 
-# 4. Run native lifecycle hooks (--harness antigravity | claude | codex | hermes)
+# 4. Scaffold non-destructive hook configs (Python CLI; `zeroguard setup` after pip install)
+python3 zeroguard-py/cli.py setup --harness hermes --target-dir . --dry-run
+
+# 5. Run native lifecycle hooks (--harness antigravity | claude | codex | hermes)
 echo '{"tool_name":"terminal","arguments":{"command":"git status"}}' | \
   ./zeroguard-rs/target/release/zeroguard hook pre_tool_call --harness hermes --policy .zeroguard/policy.json
 
-# 5. Grant a temporary 1-use override without disabling the rule
+# 6. Grant a temporary 1-use override without disabling the rule
 ./zeroguard-rs/target/release/zeroguard approve "rm -rf build/*" --ttl 120 --uses 1 --reason "Clean build"
 ```
 

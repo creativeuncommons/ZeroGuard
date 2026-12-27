@@ -2657,6 +2657,213 @@ def handle_hook_event(
     return 0, ""
 
 
+def setup_harness_config(
+    harness: str,
+    *,
+    target_dir: os.PathLike[str] | str = ".",
+    binary_path: Optional[str] = None,
+    policy_path: Optional[str] = None,
+    dry_run: bool = False,
+    force: bool = False,
+) -> Dict[str, Any]:
+    """
+    Generate ready-to-use ZeroGuard hook/MCP config files for a target coding harness.
+    Supports: antigravity, claude, codex, hermes, cursor.
+    Never overwrites existing config files unless `force=True`.
+    """
+    h = harness.strip().lower()
+    aliases = {
+        "agy": "antigravity",
+        "claude-code": "claude",
+        "codex-cli": "codex",
+        "hermes-agent": "hermes",
+        "hermes_agent": "hermes",
+    }
+    h = aliases.get(h, h)
+    supported = ("antigravity", "claude", "codex", "hermes", "cursor")
+    if h not in supported:
+        raise ValueError(f"Unsupported harness {harness!r}. Expected one of: {', '.join(supported)}")
+
+    root = Path(target_dir).resolve()
+    zg_py_dir = Path(__file__).resolve().parent
+    zg_root = zg_py_dir.parent
+    default_rs_bin = zg_root / "zeroguard-rs" / "target" / "release" / ("zeroguard.exe" if sys.platform == "win32" else "zeroguard")
+    if binary_path:
+        invoker = f"'{binary_path}'"
+    elif default_rs_bin.exists():
+        invoker = f"'{default_rs_bin}'"
+    else:
+        invoker = f"python3 '{zg_py_dir / 'cli.py'}'"
+
+    eff_policy = str(Path(policy_path).resolve()) if policy_path else str(root / ".zeroguard" / "policy.json")
+    planned: List[Dict[str, Any]] = []
+
+    def _add(rel_path: str, content: str, mode: int = 0o644) -> None:
+        dest = root / rel_path
+        exists = dest.exists()
+        action = "skip_existing" if (exists and not force) else ("overwrite" if exists else "create")
+        planned.append({"path": str(dest), "rel_path": rel_path, "action": action, "mode": oct(mode), "content": content, "_mode": mode})
+
+    starter_policy = json.dumps({
+        "version": 1,
+        "rules": [
+            {
+                "id": "no-destructive-force-push",
+                "when": "run",
+                "level": "enforce",
+                "deny": ["git push --force *", "git push -f *"],
+                "say": "Force-pushing shared branches is blocked.",
+                "fix": "git push --force-with-lease {{args}}",
+            },
+            {
+                "id": "protect-secrets",
+                "when": "write",
+                "level": "enforce",
+                "deny": [".secrets/**", "~/.ssh/**", "~/.aws/**"],
+                "say": "Automated edits to credentials or private keys are blocked.",
+            },
+            {
+                "id": "no-surrogate-egress",
+                "when": "tool",
+                "level": "enforce",
+                "deny_tools": ["external_*", "mcp_external_*"],
+                "block_surrogate_egress": True,
+                "say": "Masked PII surrogate tokens cannot exit the enclave.",
+            },
+        ],
+    }, indent=2) + "\n"
+    if not policy_path:
+        _add(".zeroguard/policy.json", starter_policy, 0o600)
+
+    if h == "antigravity":
+        hooks_cfg = {
+            "zeroguard": {
+                "PreToolUse": [
+                    {
+                        "matcher": "run_command",
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness antigravity --policy '{eff_policy}'", "timeout": 5}],
+                    },
+                    {
+                        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness antigravity --policy '{eff_policy}'", "timeout": 5}],
+                    },
+                ],
+                "PostToolUse": [
+                    {
+                        "matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness antigravity --policy '{eff_policy}'", "timeout": 5}],
+                    }
+                ],
+                "PostInvocation": [
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook PostInvocation --harness antigravity --policy '{eff_policy}'", "timeout": 5}]}
+                ],
+                "Stop": [
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness antigravity --policy '{eff_policy}'", "timeout": 5}]}
+                ],
+            }
+        }
+        _add(".agents/hooks.json", json.dumps(hooks_cfg, indent=2) + "\n")
+    elif h == "claude":
+        claude_cfg = {
+            "hooks": {
+                "PreToolUse": [
+                    {
+                        "matcher": "Bash|Write|Edit|MultiEdit",
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness claude --policy '{eff_policy}'"}],
+                    }
+                ],
+                "PostToolUse": [
+                    {
+                        "matcher": "Bash|Write|Edit|MultiEdit",
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness claude --policy '{eff_policy}'"}],
+                    }
+                ],
+                "Stop": [
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness claude --policy '{eff_policy}'"}]}
+                ],
+            }
+        }
+        _add(".claude/settings.json", json.dumps(claude_cfg, indent=2) + "\n")
+    elif h == "codex":
+        codex_cfg = {
+            "hooks": {
+                "PreToolUse": [
+                    {"command": f"{invoker} hook PreToolUse --harness codex --policy '{eff_policy}'"}
+                ],
+                "PostToolUse": [
+                    {"command": f"{invoker} hook PostToolUse --harness codex --policy '{eff_policy}'"}
+                ],
+                "Stop": [
+                    {"command": f"{invoker} hook Stop --harness codex --policy '{eff_policy}'"}
+                ],
+            }
+        }
+        _add(".codex/zeroguard-hooks.json", json.dumps(codex_cfg, indent=2) + "\n")
+    elif h == "hermes":
+        pre_tool = root / ".hermes" / "hooks" / "zeroguard-hermes-pre-tool.sh"
+        pre_llm = root / ".hermes" / "hooks" / "zeroguard-hermes-pre-llm.sh"
+        post_tool = root / ".hermes" / "hooks" / "zeroguard-hermes-post-tool.sh"
+        for rel_sh, ev_name in (
+            (".hermes/hooks/zeroguard-hermes-pre-tool.sh", "pre_tool_call"),
+            (".hermes/hooks/zeroguard-hermes-pre-llm.sh", "pre_llm_call"),
+            (".hermes/hooks/zeroguard-hermes-post-tool.sh", "post_tool_call"),
+        ):
+            _add(
+                rel_sh,
+                f"#!/usr/bin/env bash\nset -euo pipefail\nexec {invoker} hook {ev_name} --harness hermes --policy '{eff_policy}'\n",
+                0o700,
+            )
+        hermes_yaml = (
+            "# Merge into ~/.hermes/config.yaml\n"
+            "hooks:\n"
+            "  pre_tool_call:\n"
+            f"    - script: {pre_tool}\n"
+            "  pre_llm_call:\n"
+            f"    - script: {pre_llm}\n"
+            "  post_tool_call:\n"
+            f"    - script: {post_tool}\n"
+        )
+        _add(".hermes/zeroguard-hooks.yaml", hermes_yaml)
+    elif h == "cursor":
+        zeromcp_py = zg_root.parent / "ZeroMCP" / "zeromcp-py" / "zeromcp.py"
+        mcp_cfg = {
+            "mcpServers": {
+                "zeromcp": {
+                    "command": "python3",
+                    "args": [str(zeromcp_py)],
+                }
+            }
+        }
+        _add(".cursor/mcp.json", json.dumps(mcp_cfg, indent=2) + "\n")
+
+    results: List[Dict[str, Any]] = []
+    for item in planned:
+        dest = Path(item["path"])
+        act = item["action"]
+        if not dry_run and act in ("create", "overwrite"):
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(item["content"], encoding="utf-8")
+            try:
+                os.chmod(dest, item["_mode"])
+            except OSError:
+                pass
+        results.append({
+            "path": item["path"],
+            "rel_path": item["rel_path"],
+            "action": act,
+            "mode": item["mode"],
+        })
+
+    return {
+        "harness": h,
+        "target_dir": str(root),
+        "policy_path": eff_policy,
+        "invoker": invoker,
+        "dry_run": bool(dry_run),
+        "files": results,
+    }
+
+
 def main(argv: Optional[Sequence[str]] = None) -> None:
     parser = argparse.ArgumentParser(prog="zeroguard", description="ZeroGuard Deterministic Policy Engine & Skill Linter")
     sub = parser.add_subparsers(dest="cmd")
@@ -2687,6 +2894,15 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_approve.add_argument("--ttl", type=int, default=120, help="Seconds until expiry (default: 120)")
     p_approve.add_argument("--uses", type=int, default=1, help="Max uses (default: 1)")
     p_approve.add_argument("--reason", default="", help="Justification")
+
+    p_setup = sub.add_parser("setup", help="Generate ready-to-use ZeroGuard hook/MCP config for a harness")
+    p_setup.add_argument("--harness", required=True, choices=["antigravity", "claude", "codex", "hermes", "cursor"])
+    p_setup.add_argument("--dir", default=".", help="Target workspace/home directory")
+    p_setup.add_argument("--binary", default=None, help="Optional explicit zeroguard binary path")
+    p_setup.add_argument("--policy", default=None, help="Optional explicit policy.json path")
+    p_setup.add_argument("--dry-run", action="store_true", help="Preview generated files without writing")
+    p_setup.add_argument("--force", action="store_true", help="Overwrite existing config files")
+    p_setup.add_argument("--json", action="store_true", help="Emit JSON output")
     p_approve.add_argument("--state-dir", default=".zeroguard")
     p_approve.add_argument("--list", action="store_true", help="List active approvals")
     p_approve.add_argument("--clear", action="store_true", help="Clear all approvals")
@@ -2799,6 +3015,23 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
             for f in res["failures"]:
                 print(f"  FAIL: {f}")
         sys.exit(0 if res["passed"] else 1)
+
+    if args.cmd == "setup":
+        res = setup_harness_config(
+            args.harness,
+            target_dir=args.dir,
+            binary_path=args.binary,
+            policy_path=args.policy,
+            dry_run=bool(args.dry_run),
+            force=bool(args.force),
+        )
+        if args.json:
+            print(json.dumps(res, indent=2))
+        else:
+            print(f"ZeroGuard setup ({res['harness']}) -> {res['target_dir']} (dry_run={res['dry_run']})")
+            for item in res["files"]:
+                print(f"  [{item['action']}] {item['rel_path']} ({item['mode']})")
+        sys.exit(0)
 
 
 def run_allowlist_tests(rules: Sequence[PolicyRule], cases: Dict[str, Any]) -> Dict[str, Any]:

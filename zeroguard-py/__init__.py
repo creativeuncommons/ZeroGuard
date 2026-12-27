@@ -24,6 +24,7 @@ from .zeroguard import (
     lint_paths,
     check_policy_diff,
     handle_hook_event,
+    setup_harness_config,
     main,
     __version__,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "lint_paths",
     "check_policy_diff",
     "handle_hook_event",
+    "setup_harness_config",
     "main",
     "__version__",
     "KillswitchReceiptStatus",
