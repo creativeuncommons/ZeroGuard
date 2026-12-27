@@ -835,6 +835,79 @@ bad: git push personal main
             self.assertEqual(rs.returncode, 1)
             self.assertEqual(json.loads(rs.stdout)["decision"], "deny")
 
+    def test_finish_freshness_require_any_globs_and_warn_dedupe(self):
+        pol = self.tmpdir / "finish_policy.json"
+        pol.write_text(
+            json.dumps({
+                "rules": [{
+                    "id": "zerostack-check-freshness",
+                    "when": "finish",
+                    "level": "warn",
+                    "require": "zerostack-check",
+                    "require_any": ["zerostack/cli.py check", "zerostack check"],
+                    "after": [
+                        "0_Projects/Zero*/*.py",
+                        "0_Projects/Zero*/*.rs",
+                        "0_Projects/HyperGate/*.py",
+                        "0_Projects/AgentTrace/*.py",
+                        "0_Projects/EcosystemConvergenceSuite/*.py",
+                        "0_Projects/EcosystemConvergenceSuite/QUICKSTART.md",
+                    ],
+                    "say": "ZeroStack sources changed.",
+                }]
+            }),
+            encoding="utf-8",
+        )
+        eng = ZeroGuardEngine.from_sources([pol], workspace_root=self.tmpdir)
+
+        # Docs-only edit does not trigger
+        self.assertEqual(
+            eng.check_finish_freshness("s1", [(1, "0_Projects/ZeroGuard/README.md")], []).decision,
+            PolicyDecision.ALLOW,
+        )
+        # Source & QUICKSTART edits trigger
+        self.assertEqual(
+            eng.check_finish_freshness("s2", [(1, "0_Projects/ZeroGuard/zeroguard-py/zeroguard.py")], []).decision,
+            PolicyDecision.WARN,
+        )
+        self.assertEqual(
+            eng.check_finish_freshness("s3", [(1, "0_Projects/EcosystemConvergenceSuite/QUICKSTART.md")], []).decision,
+            PolicyDecision.WARN,
+        )
+        # require_any satisfies freshness
+        self.assertEqual(
+            eng.check_finish_freshness(
+                "s4",
+                [(1, "0_Projects/HyperGate/hypergate-py/gateway_v2.py")],
+                [(2, "python3 0_Projects/EcosystemConvergenceSuite/zerostack/cli.py check")],
+            ).decision,
+            PolicyDecision.ALLOW,
+        )
+
+        # Antigravity Stop hook queues warn once per edit watermark
+        from zeroguard import handle_hook_event
+        edit_payload = json.dumps({
+            "conversationId": "c_py_dedupe",
+            "cwd": str(self.tmpdir),
+            "toolCall": {"id": "t1", "name": "edit_file", "args": {"Path": "0_Projects/ZeroGuard/zeroguard-py/zeroguard.py"}},
+        })
+        handle_hook_event("antigravity", "PostToolUse", edit_payload.encode("utf-8"), engine=eng, state_dir=self.tmpdir)
+        stop_payload = json.dumps({
+            "conversationId": "c_py_dedupe",
+            "cwd": str(self.tmpdir),
+            "terminationReason": "NO_TOOL_CALL",
+            "continuationActive": False,
+            "executionNum": 0,
+        })
+        handle_hook_event("antigravity", "Stop", stop_payload.encode("utf-8"), engine=eng, state_dir=self.tmpdir)
+        warn_file = self.tmpdir / "sessions" / "c_py_dedupe.agy-warn"
+        self.assertTrue(warn_file.exists())
+        self.assertEqual(len(warn_file.read_text(encoding="utf-8").strip().splitlines()), 1)
+        warn_file.unlink()
+
+        handle_hook_event("antigravity", "Stop", stop_payload.encode("utf-8"), engine=eng, state_dir=self.tmpdir)
+        self.assertFalse(warn_file.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

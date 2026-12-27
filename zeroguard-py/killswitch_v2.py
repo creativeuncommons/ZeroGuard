@@ -117,12 +117,31 @@ class KillswitchApplyResult:
     receipt_status: Optional[KillswitchReceiptStatus] = None
 
 
+def _is_sqlite_wal_reset_safe(sqlite_version: Optional[str] = None) -> bool:
+    raw = sqlite_version or sqlite3.sqlite_version
+    nums = []
+    for p in raw.split(".")[:3]:
+        m = re.match(r"^([0-9]+)", p)
+        nums.append(int(m.group(1)) if m else 0)
+    while len(nums) < 3:
+        nums.append(0)
+    maj, mino, pat = nums[0], nums[1], nums[2]
+    return (maj, mino, pat) >= (3, 51, 3) or (maj == 3 and mino == 50 and pat >= 7) or (maj == 3 and mino == 44 and pat >= 6)
+
+
+def _check_sqlite_wal_safety(*, single_coordinator: bool = False, vendor_backport_attested: bool = False) -> None:
+    if type(single_coordinator) is not bool or type(vendor_backport_attested) is not bool:
+        raise ValueError("SQLite WAL safety flags must be strict booleans")
+    if not (_is_sqlite_wal_reset_safe() or single_coordinator or vendor_backport_attested):
+        raise RuntimeError(
+            f"SQLITE_WAL_UNSAFE: SQLite {sqlite3.sqlite_version} is outside patched WAL-reset branches "
+            f"(>=3.51.3, 3.50.x>=3.50.7, 3.44.x>=3.44.6); pass single_coordinator=True or vendor_backport_attested=True."
+        )
+
+
 def _canon_dumps(obj: Any) -> str:
-    try:
-        from zeromcp_jcs import jcs_dumps
-        return jcs_dumps(obj)
-    except ImportError:
-        return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
+    from zeromcp_jcs import jcs_dumps
+    return jcs_dumps(obj)
 
 
 def compute_killswitch_state_digest(
@@ -217,7 +236,11 @@ def verify_killswitch_envelope(
         "kid": kid,
         "payload": payload,
     }
-    expected_mac = hmac.new(bytes(secret), _canon_dumps(mac_obj).encode("utf-8"), hashlib.sha256).digest()
+    try:
+        canon_bytes = _canon_dumps(mac_obj).encode("utf-8")
+    except Exception:
+        return False, None, 0, "Malformed killswitch envelope payload (JCS canonicalization failed)"
+    expected_mac = hmac.new(bytes(secret), canon_bytes, hashlib.sha256).digest()
     expected_b64 = base64.urlsafe_b64encode(expected_mac).rstrip(b"=").decode("ascii")
     if not hmac.compare_digest(expected_b64.encode("ascii"), sig.encode("ascii")):
         return False, None, 0, "Killswitch HMAC mismatch"
@@ -290,6 +313,26 @@ def _default_mono_ms() -> int:
     return time.monotonic_ns() // 1_000_000
 
 
+def _is_nonpersistent_sqlite_path(db_path: str) -> bool:
+    s = db_path.strip()
+    return not s or s == ":memory:" or "mode=memory" in s.lower()
+
+
+def _open_wal_sqlite(db_path: str) -> sqlite3.Connection:
+    parent = os.path.dirname(os.path.abspath(db_path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    conn = sqlite3.connect(db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
+    jm_row = conn.execute("PRAGMA journal_mode=WAL;").fetchone()
+    jm = str(jm_row[0]).lower() if jm_row else ""
+    if jm != "wal":
+        conn.close()
+        raise RuntimeError(f"SQLITE_WAL_UNSAFE: Failed to enable SQLite WAL journal_mode (got {jm!r})")
+    conn.execute("PRAGMA synchronous=FULL;")
+    conn.execute("PRAGMA busy_timeout=500;")
+    return conn
+
+
 class KillswitchController:
     """
     Authoritative Killswitch controller issuing strictly monotonic signed envelopes.
@@ -305,6 +348,10 @@ class KillswitchController:
         db_path: Optional[str] = None,
         lease_duration_ms: int = 30_000,
         clock_ms: Optional[Callable[[], int]] = None,
+        deployment_profile: str = "Solo/Local",
+        allow_in_memory: Optional[bool] = None,
+        single_coordinator: bool = False,
+        vendor_backport_attested: bool = False,
     ):
         if not isinstance(signing_key, (bytes, bytearray)) or len(signing_key) < MIN_KILLSWITCH_KEY_BYTES:
             raise ValueError(f"signing_key must be >= {MIN_KILLSWITCH_KEY_BYTES} bytes")
@@ -312,6 +359,8 @@ class KillswitchController:
             raise ValueError("kid must be non-empty")
         if type(lease_duration_ms) is not int or lease_duration_ms <= 0 or lease_duration_ms > INT64_MAX:
             raise ValueError("lease_duration_ms must be > 0 and <= i64::MAX")
+        if (db_path is None or _is_nonpersistent_sqlite_path(db_path)) and deployment_profile != "Solo/Local" and allow_in_memory is not True:
+            raise ValueError("Durable persistent db_path is required for KillswitchController outside Solo/Local (or pass allow_in_memory=True for tests)")
         self._key = bytes(signing_key)
         self._kid = kid
         self._lease_duration_ms = lease_duration_ms
@@ -320,14 +369,13 @@ class KillswitchController:
         self._states: Dict[str, KillswitchState] = {}
         self._receipts: Dict[str, KillswitchReceiptStatus] = {}
         self._conn: Optional[sqlite3.Connection] = None
+        self._closed: bool = False
         if db_path is not None:
-            parent = os.path.dirname(os.path.abspath(db_path))
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-            self._conn = sqlite3.connect(db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
-            self._conn.execute("PRAGMA journal_mode=WAL;")
-            self._conn.execute("PRAGMA synchronous=FULL;")
-            self._conn.execute("PRAGMA busy_timeout=500;")
+            _check_sqlite_wal_safety(
+                single_coordinator=single_coordinator,
+                vendor_backport_attested=vendor_backport_attested,
+            )
+            self._conn = _open_wal_sqlite(db_path)
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS killswitch_states (
@@ -363,6 +411,7 @@ class KillswitchController:
 
     def close(self) -> None:
         with self._lock:
+            self._closed = True
             if self._conn is not None:
                 try:
                     self._conn.close()
@@ -389,6 +438,8 @@ class KillswitchController:
             raise ValueError("clock_ms + lease_duration_ms exceeds i64::MAX")
         key = f"{scope_type}:{scope_id}"
         with self._lock:
+            if self._closed:
+                raise RuntimeError("KillswitchController is closed")
             if self._conn is not None:
                 self._conn.execute("BEGIN IMMEDIATE;")
                 try:
@@ -442,6 +493,8 @@ class KillswitchController:
             raise ValueError("clock_ms + lease_duration_ms exceeds i64::MAX")
         key = f"{scope_type}:{scope_id}"
         with self._lock:
+            if self._closed:
+                raise RuntimeError("KillswitchController is closed")
             if self._conn is not None:
                 self._conn.execute("BEGIN IMMEDIATE;")
                 try:
@@ -517,6 +570,8 @@ class KillswitchClient:
         mono_clock_ms: Optional[Callable[[], int]] = None,
         wall_clock_ms: Optional[Callable[[], int]] = None,
         high_water_db_path: Optional[str] = None,
+        single_coordinator: bool = False,
+        vendor_backport_attested: bool = False,
     ):
         self._keyring = {k: bytes(v) for k, v in keyring.items()}
         self._mono_ms = mono_clock_ms or _default_mono_ms
@@ -525,12 +580,11 @@ class KillswitchClient:
         self._entries: Dict[str, _ClientScopeEntry] = {}
         self._hw_conn: Optional[sqlite3.Connection] = None
         if high_water_db_path is not None:
-            parent = os.path.dirname(os.path.abspath(high_water_db_path))
-            if parent:
-                os.makedirs(parent, exist_ok=True)
-            self._hw_conn = sqlite3.connect(high_water_db_path, timeout=5.0, isolation_level=None, check_same_thread=False)
-            self._hw_conn.execute("PRAGMA journal_mode=WAL;")
-            self._hw_conn.execute("PRAGMA synchronous=FULL;")
+            _check_sqlite_wal_safety(
+                single_coordinator=single_coordinator,
+                vendor_backport_attested=vendor_backport_attested,
+            )
+            self._hw_conn = _open_wal_sqlite(high_water_db_path)
             self._hw_conn.execute(
                 "CREATE TABLE IF NOT EXISTS ks_high_water ("
                 "scope_key TEXT PRIMARY KEY, "
@@ -539,6 +593,12 @@ class KillswitchClient:
                 "issued_at_ms INTEGER NOT NULL DEFAULT 0, "
                 "state_digest TEXT NOT NULL)"
             )
+            # Migrate older ks_high_water schemas missing active_killed / issued_at_ms
+            hw_cols = {str(r[1]) for r in self._hw_conn.execute("PRAGMA table_info(ks_high_water)").fetchall()}
+            if "active_killed" not in hw_cols:
+                self._hw_conn.execute("ALTER TABLE ks_high_water ADD COLUMN active_killed INTEGER NOT NULL DEFAULT 0")
+            if "issued_at_ms" not in hw_cols:
+                self._hw_conn.execute("ALTER TABLE ks_high_water ADD COLUMN issued_at_ms INTEGER NOT NULL DEFAULT 0")
             # Load persisted generation, active_killed, issued_at_ms, and digest floor with EXPIRED lease
             for sk, gen, killed, iss_ms, dig in self._hw_conn.execute(
                 "SELECT scope_key, generation, active_killed, issued_at_ms, state_digest FROM ks_high_water"
@@ -586,6 +646,42 @@ class KillswitchClient:
                         if wall_now >= state.lease_expires_at_ms:
                             return KillswitchApplyResult(False, False, "KILLSWITCH_LEASE_EXPIRED", "Authority heartbeat already expired")
                         eff_lease = min(dur_ms, state.lease_expires_at_ms - wall_now)
+                        if self._hw_conn is not None:
+                            try:
+                                self._hw_conn.execute("BEGIN IMMEDIATE;")
+                                row = self._hw_conn.execute(
+                                    "SELECT generation, state_digest, issued_at_ms FROM ks_high_water WHERE scope_key = ?", (key,)
+                                ).fetchone()
+                                if row is not None:
+                                    db_gen, db_dig, db_iss = int(row[0]), str(row[1]), int(row[2])
+                                    if state.generation < db_gen:
+                                        self._hw_conn.execute("ROLLBACK;")
+                                        return KillswitchApplyResult(False, False, "KILLSWITCH_STALE_GENERATION", f"DB generation {db_gen} > {state.generation}")
+                                    if state.generation == db_gen and not hmac.compare_digest(state.state_digest.encode("utf-8"), db_dig.encode("utf-8")):
+                                        self._hw_conn.execute("ROLLBACK;")
+                                        return KillswitchApplyResult(False, False, "KILLSWITCH_CONFLICTING_STATE", "DB digest conflict at equal generation")
+                                    if state.generation == db_gen and state.issued_at_ms < db_iss:
+                                        self._hw_conn.execute("ROLLBACK;")
+                                        return KillswitchApplyResult(
+                                            True, False, None, "Heartbeat older than persisted issued_at_ms",
+                                            receipt_status=KillswitchReceiptStatus.WORKER_ACKNOWLEDGED,
+                                        )
+                                self._hw_conn.execute(
+                                    "INSERT INTO ks_high_water (scope_key, generation, active_killed, issued_at_ms, state_digest) VALUES (?, ?, ?, ?, ?) "
+                                    "ON CONFLICT(scope_key) DO UPDATE SET generation=excluded.generation, active_killed=excluded.active_killed, "
+                                    "issued_at_ms=excluded.issued_at_ms, state_digest=excluded.state_digest "
+                                    "WHERE excluded.generation > ks_high_water.generation "
+                                    "OR (excluded.generation = ks_high_water.generation AND excluded.issued_at_ms > ks_high_water.issued_at_ms)",
+                                    (key, state.generation, 1 if state.active_killed else 0, state.issued_at_ms, state.state_digest),
+                                )
+                                self._hw_conn.execute("COMMIT;")
+                            except BaseException:
+                                try:
+                                    if self._hw_conn.in_transaction:
+                                        self._hw_conn.execute("ROLLBACK;")
+                                except Exception:
+                                    pass
+                                return KillswitchApplyResult(False, False, "KILLSWITCH_PERSIST_ERROR", "Failed to persist heartbeat renewal")
                         self._entries[key] = _ClientScopeEntry(state=state, received_mono_ms=now_mono, effective_lease_ms=eff_lease)
                         return KillswitchApplyResult(
                             True, True, None, "Lease renewed by fresh authority heartbeat",
@@ -602,31 +698,56 @@ class KillswitchClient:
             else:
                 remaining = max(0, state.lease_expires_at_ms - wall_now)
                 eff_lease = min(dur_ms, remaining) if not state.active_killed else dur_ms
+
+            # Apply verified KILL in memory BEFORE DB write so disk-full/SQLITE_BUSY can NEVER drop a kill!
+            prev_entry = self._entries.get(key)
+            if state.active_killed:
+                self._entries[key] = _ClientScopeEntry(state=state, received_mono_ms=now_mono, effective_lease_ms=eff_lease)
+
             if self._hw_conn is not None:
-                # Validate & persist against authoritative DB row BEFORE updating in-memory state
-                self._hw_conn.execute("BEGIN IMMEDIATE;")
+                # Validate & persist against authoritative DB row
                 try:
+                    self._hw_conn.execute("BEGIN IMMEDIATE;")
                     row = self._hw_conn.execute(
-                        "SELECT generation, state_digest FROM ks_high_water WHERE scope_key = ?", (key,)
+                        "SELECT generation, state_digest, issued_at_ms FROM ks_high_water WHERE scope_key = ?", (key,)
                     ).fetchone()
                     if row is not None:
-                        db_gen, db_dig = int(row[0]), str(row[1])
+                        db_gen, db_dig, _db_iss = int(row[0]), str(row[1]), int(row[2])
                         if state.generation < db_gen:
                             self._hw_conn.execute("ROLLBACK;")
+                            if prev_entry is not None:
+                                self._entries[key] = prev_entry
+                            else:
+                                self._entries.pop(key, None)
                             return KillswitchApplyResult(False, False, "KILLSWITCH_STALE_GENERATION", f"DB generation {db_gen} > {state.generation}")
-                        if state.generation == db_gen and not hmac.compare_digest(state.state_digest.encode("utf-8"), db_dig.encode("utf-8")):
+                        elif state.generation == db_gen and not hmac.compare_digest(state.state_digest.encode("utf-8"), db_dig.encode("utf-8")):
                             self._hw_conn.execute("ROLLBACK;")
+                            if prev_entry is not None:
+                                self._entries[key] = prev_entry
+                            else:
+                                self._entries.pop(key, None)
                             return KillswitchApplyResult(False, False, "KILLSWITCH_CONFLICTING_STATE", "DB digest conflict at equal generation")
                     self._hw_conn.execute(
                         "INSERT INTO ks_high_water (scope_key, generation, active_killed, issued_at_ms, state_digest) VALUES (?, ?, ?, ?, ?) "
                         "ON CONFLICT(scope_key) DO UPDATE SET generation=excluded.generation, active_killed=excluded.active_killed, "
-                        "issued_at_ms=excluded.issued_at_ms, state_digest=excluded.state_digest",
+                        "issued_at_ms=excluded.issued_at_ms, state_digest=excluded.state_digest "
+                        "WHERE excluded.generation > ks_high_water.generation "
+                        "OR (excluded.generation = ks_high_water.generation AND excluded.issued_at_ms > ks_high_water.issued_at_ms)",
                         (key, state.generation, 1 if state.active_killed else 0, state.issued_at_ms, state.state_digest),
                     )
                     self._hw_conn.execute("COMMIT;")
                 except BaseException:
-                    if self._hw_conn.in_transaction:
-                        self._hw_conn.execute("ROLLBACK;")
+                    try:
+                        if self._hw_conn.in_transaction:
+                            self._hw_conn.execute("ROLLBACK;")
+                    except Exception:
+                        pass
+                    if state.active_killed:
+                        return KillswitchApplyResult(
+                            True, False, "KILLSWITCH_PERSIST_ERROR",
+                            "Kill enforced in memory; persistence failed",
+                            receipt_status=KillswitchReceiptStatus.WORKER_ACKNOWLEDGED,
+                        )
                     return KillswitchApplyResult(False, False, "KILLSWITCH_PERSIST_ERROR", "Failed to persist high-water state")
             self._entries[key] = _ClientScopeEntry(state=state, received_mono_ms=now_mono, effective_lease_ms=eff_lease)
             return KillswitchApplyResult(
@@ -643,6 +764,7 @@ class KillswitchClient:
         required_lease_scopes: Optional[Sequence[str]] = None,
     ) -> KillswitchDecision:
         now_mono = int(self._mono_ms())
+        wall_now = int(self._wall_ms())
         with self._lock:
             check_keys = [f"{st}:{sid}" for st, sid in scopes.items()]
             if "global:all" not in check_keys:
@@ -666,9 +788,13 @@ class KillswitchClient:
                         False, "DENY", "KILLSWITCH_LEASE_EXPIRED",
                         "Empty required_lease_scopes rejected (fail-closed)",
                     )
+                if "global:all" not in lease_keys:
+                    lease_keys.insert(0, "global:all")
             for lk in lease_keys:
                 ent = self._entries.get(lk)
-                if ent is None or ent.effective_lease_ms <= 0 or (now_mono - ent.received_mono_ms) >= ent.effective_lease_ms:
+                mono_expired = ent is None or ent.effective_lease_ms <= 0 or (now_mono - ent.received_mono_ms) >= ent.effective_lease_ms
+                wall_expired = ent is not None and ent.state.lease_expires_at_ms > 0 and wall_now >= ent.state.lease_expires_at_ms
+                if mono_expired or wall_expired:
                     if is_authorized_health_check and not is_sensitive_or_mutating:
                         return KillswitchDecision(
                             True, "ALLOW_DEGRADED", None,

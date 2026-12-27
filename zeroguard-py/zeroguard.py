@@ -146,6 +146,7 @@ class PolicyRule:
     denied_groups: List[str] = dataclasses.field(default_factory=list)
     block_surrogate_egress: bool = False
     require_command: Optional[str] = None
+    require_any: List[str] = dataclasses.field(default_factory=list)
     after_paths: List[str] = dataclasses.field(default_factory=list)
     use: Dict[str, str] = dataclasses.field(default_factory=dict)
     say: str = ""
@@ -205,6 +206,7 @@ class PolicyRule:
             "denied_groups": list(self.denied_groups),
             "block_surrogate_egress": self.block_surrogate_egress,
             "require": self.require_command,
+            "require_any": list(self.require_any),
             "after": list(self.after_paths),
             "use": dict(self.use),
             "say": self.say,
@@ -266,6 +268,7 @@ class PolicyRule:
             denied_groups=_as_list(data.get("denied_groups")),
             block_surrogate_egress=bool(data.get("block_surrogate_egress", False)),
             require_command=data.get("require") or data.get("require_command"),
+            require_any=_as_list(data.get("require_any")),
             after_paths=_as_list(data.get("after") or data.get("after_paths")),
             use=use_map,
             say=str(data.get("say", "")),
@@ -778,7 +781,7 @@ def _render_template(template: str, program: str, args_str: str) -> str:
 def _parse_block_entries(body_lines: Sequence[str]) -> Dict[str, Any]:
     """Parses line-oriented `key: value` rule block syntax (with repeated keys, `- item`, and `|`)."""
     data: Dict[str, Any] = {}
-    multi_keys = {"ok", "bad", "deny", "after", "deny_tools", "use"}
+    multi_keys = {"ok", "bad", "deny", "after", "deny_tools", "use", "require_any"}
     current_key: Optional[str] = None
     in_scalar = False
     scalar_lines: List[str] = []
@@ -1747,7 +1750,11 @@ class ZeroGuardEngine:
             finish_rules = self._rules_by_trigger.get(RuleTrigger.FINISH, [])
             matched: List[Tuple[PolicyRule, str, str]] = []
             for rule in finish_rules:
-                if not rule.require_command:
+                req_cmds = (
+                    ([rule.require_command] if rule.require_command else [])
+                    + [c for c in rule.require_any if c]
+                )
+                if not req_cmds:
                     continue
                 relevant_edits = [
                     seq for seq, p in edited_paths
@@ -1756,19 +1763,22 @@ class ZeroGuardEngine:
                 if not relevant_edits:
                     continue
                 last_edit_seq = max(relevant_edits)
-                req_tokens = rule.require_command.strip().split()
-                req_prog = os.path.basename(req_tokens[0]) if req_tokens else ""
+                req_specs = []
+                for rc in req_cmds:
+                    rtoks = rc.strip().split()
+                    if rtoks:
+                        req_specs.append((rc, os.path.basename(rtoks[0]), rtoks[1:]))
                 last_pass_seq = -1
                 for p_seq, cmd in passed_commands:
-                    if rule.require_command in cmd:
+                    if any(rc in cmd for rc, _, _ in req_specs):
                         last_pass_seq = max(last_pass_seq, p_seq)
                         continue
                     segs = extract_shell_segments(cmd)
                     for seg in segs:
-                        if seg.program == req_prog and all(rt in seg.tokens for rt in req_tokens[1:]):
+                        if any(seg.program == req_prog and all(rt in seg.tokens for rt in req_args) for _, req_prog, req_args in req_specs):
                             last_pass_seq = max(last_pass_seq, p_seq)
                 if last_pass_seq <= last_edit_seq:
-                    matched.append((rule, "finish", rule.require_command))
+                    matched.append((rule, "finish", req_cmds[0]))
 
             return self._finalize_verdict(
                 t0=t0,
@@ -1899,19 +1909,21 @@ def _lint_rule_fixtures_and_conflicts(
                                 message=f"Rule '{rule.rule_id}' `fix:` command {first_cmd!r} is blocked by '{v.rule_id}'.",
                             )
                         )
-        elif rule.trigger == RuleTrigger.FINISH and rule.require_command:
-            v = full_engine.evaluate_command(rule.require_command)
-            if v.decision == PolicyDecision.DENY:
-                diags.append(
-                    LintDiagnostic(
-                        file=src,
-                        line=rule.line or 1,
-                        col=1,
-                        severity="error",
-                        code="E005",
-                        message=f"Finish rule '{rule.rule_id}' requires {rule.require_command!r}, which is blocked by '{v.rule_id}'.",
+        elif rule.trigger == RuleTrigger.FINISH:
+            primary_req = rule.require_command or (rule.require_any[0] if rule.require_any else None)
+            if primary_req:
+                v = full_engine.evaluate_command(primary_req)
+                if v.decision == PolicyDecision.DENY:
+                    diags.append(
+                        LintDiagnostic(
+                            file=src,
+                            line=rule.line or 1,
+                            col=1,
+                            severity="error",
+                            code="E005",
+                            message=f"Finish rule '{rule.rule_id}' requires {primary_req!r}, which is blocked by '{v.rule_id}'.",
+                        )
                     )
-                )
 
     return diags
 
@@ -2283,6 +2295,32 @@ def _load_agy_session_state(state_dir: Path, session_id: str) -> Tuple[List[Tupl
         return [], []
 
 
+def _load_agy_finish_warned_seq(state_dir: Path, session_id: str) -> int:
+    spath = state_dir / "sessions" / f"{_safe_session_id(session_id)}.state.json"
+    if not spath.exists():
+        return 0
+    try:
+        data = json.loads(spath.read_text(encoding="utf-8"))
+        return int(data.get("warned_finish_seq", 0) or 0)
+    except Exception:
+        return 0
+
+
+def _mark_agy_finish_warned(state_dir: Path, session_id: str, seq: int) -> None:
+    spath = state_dir / "sessions" / f"{_safe_session_id(session_id)}.state.json"
+    spath.parent.mkdir(parents=True, exist_ok=True)
+    data: Dict[str, Any] = {"seq": 0, "edited": [], "passed": []}
+    if spath.exists():
+        try:
+            data = json.loads(spath.read_text(encoding="utf-8"))
+        except Exception:
+            data = {"seq": 0, "edited": [], "passed": []}
+    data["warned_finish_seq"] = max(int(data.get("warned_finish_seq", 0) or 0), int(seq))
+    tmp = spath.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.replace(tmp, spath)
+
+
 def _find_repo_root(start: Path) -> Path:
     cur = start.resolve()
     for cand in (cur, *cur.parents):
@@ -2448,7 +2486,11 @@ def handle_hook_event(
             if verdict.decision == PolicyDecision.DENY:
                 return 0, json.dumps({"decision": "continue", "reason": verdict.reason})
             if verdict.decision == PolicyDecision.WARN:
-                _queue_agy_warning(sdir, session_id, f"**ZeroGuard Finish Warning**: {verdict.reason}")
+                latest_edit_seq = max((s for s, _ in edits), default=0)
+                warned_finish_seq = _load_agy_finish_warned_seq(sdir, session_id)
+                if latest_edit_seq > warned_finish_seq:
+                    _queue_agy_warning(sdir, session_id, f"**ZeroGuard Finish Warning**: {verdict.reason}")
+                    _mark_agy_finish_warned(sdir, session_id, latest_edit_seq)
             return 0, "{}"
 
         return 0, "{}"

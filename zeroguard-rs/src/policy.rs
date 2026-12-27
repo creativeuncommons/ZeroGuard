@@ -108,6 +108,8 @@ pub struct PolicyRule {
     pub block_surrogate_egress: bool,
     #[serde(default, alias = "require_command")]
     pub require: Option<String>,
+    #[serde(default)]
+    pub require_any: Vec<String>,
     #[serde(default, alias = "after_paths")]
     pub after: Vec<String>,
     #[serde(default, alias = "use")]
@@ -258,6 +260,7 @@ impl PolicyRule {
                 .or_else(|| obj.get("require_command"))
                 .and_then(Value::as_str)
                 .map(str::to_string),
+            require_any: read_list("require_any"),
             after: {
                 let a = read_list("after");
                 if a.is_empty() { read_list("after_paths") } else { a }
@@ -526,7 +529,7 @@ fn parse_rule_block(
     line_no: usize,
 ) -> Result<PolicyRule, String> {
     let key_re = Regex::new(r"^([a-z][a-z0-9_]*):(?:\s+(.*))?$").unwrap();
-    let multi_keys = ["ok", "bad", "deny", "after", "deny_tools", "use"];
+    let multi_keys = ["ok", "bad", "deny", "after", "deny_tools", "use", "require_any"];
     let mut singles: HashMap<String, String> = HashMap::new();
     let mut multis: HashMap<String, Vec<String>> = HashMap::new();
     let mut cur_key: Option<String> = None;
@@ -604,6 +607,7 @@ fn parse_rule_block(
         deny_access_modes: split_comma_list("deny_access_modes"),
         block_surrogate_egress: singles.get("block_surrogate_egress").map(|s| s == "true").unwrap_or(false),
         require: singles.get("require").cloned(),
+        require_any: split_comma_list("require_any"),
         after: split_comma_list("after"),
         use_map,
         say: singles.get("say").cloned().unwrap_or_default(),
@@ -1355,7 +1359,20 @@ impl ZeroGuardEngine {
         let root = self.workspace_root.clone();
         let mut matched = Vec::new();
         for rule in finish_rules {
-            let Some(req_cmd) = rule.require.clone() else { continue };
+            let mut req_cmds: Vec<String> = Vec::new();
+            if let Some(ref req) = rule.require {
+                if !req.trim().is_empty() {
+                    req_cmds.push(req.clone());
+                }
+            }
+            for alt in &rule.require_any {
+                if !alt.trim().is_empty() {
+                    req_cmds.push(alt.clone());
+                }
+            }
+            if req_cmds.is_empty() {
+                continue;
+            }
             let relevant: Vec<u64> = edited
                 .iter()
                 .filter(|(_, p)| {
@@ -1367,22 +1384,31 @@ impl ZeroGuardEngine {
             let Some(&last_edit) = relevant.iter().max() else {
                 continue;
             };
-            let req_tokens: Vec<&str> = req_cmd.split_whitespace().collect();
-            let req_prog = req_tokens.first().copied().unwrap_or("");
+            let req_specs: Vec<(String, String, Vec<String>)> = req_cmds
+                .iter()
+                .filter_map(|rc| {
+                    let toks: Vec<&str> = rc.split_whitespace().collect();
+                    let prog = toks.first()?;
+                    let args: Vec<String> = toks[1..].iter().map(|s| s.to_string()).collect();
+                    Some((rc.clone(), (*prog).to_string(), args))
+                })
+                .collect();
             let mut last_pass = 0u64;
             for (p_seq, cmd) in passed {
-                if cmd.contains(&req_cmd) {
+                if req_specs.iter().any(|(rc, _, _)| cmd.contains(rc)) {
                     last_pass = last_pass.max(*p_seq);
                     continue;
                 }
                 for seg in extract_shell_segments(cmd) {
-                    if seg.program == req_prog && req_tokens[1..].iter().all(|rt| seg.tokens.iter().any(|t| t == rt)) {
+                    if req_specs.iter().any(|(_, prog, args)| {
+                        seg.program == *prog && args.iter().all(|rt| seg.tokens.iter().any(|t| t == rt))
+                    }) {
                         last_pass = last_pass.max(*p_seq);
                     }
                 }
             }
             if last_pass <= last_edit {
-                matched.push((rule, "finish".into(), req_cmd));
+                matched.push((rule, "finish".into(), req_cmds[0].clone()));
             }
         }
         self.finalize(started, sid, "finish", "finish_freshness", matched, None)

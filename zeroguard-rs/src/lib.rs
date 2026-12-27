@@ -117,4 +117,96 @@ mod tests {
         let rep = lint_paths(&[], None);
         assert_eq!(rep.errors, 0);
     }
+
+    #[test]
+    fn test_finish_freshness_require_any_globs_and_warn_dedupe() {
+        let dir = std::env::temp_dir().join(format!("zg_finish_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::create_dir_all(&dir);
+        let policy_path = dir.join("policy.json");
+        std::fs::write(
+            &policy_path,
+            serde_json::to_string(&json!({
+                "rules": [{
+                    "id": "zerostack-check-freshness",
+                    "when": "finish",
+                    "level": "warn",
+                    "require": "zerostack-check",
+                    "require_any": ["zerostack/cli.py check", "zerostack check"],
+                    "after": [
+                        "0_Projects/Zero*/*.py",
+                        "0_Projects/Zero*/*.rs",
+                        "0_Projects/HyperGate/*.py",
+                        "0_Projects/AgentTrace/*.py",
+                        "0_Projects/EcosystemConvergenceSuite/*.py",
+                        "0_Projects/EcosystemConvergenceSuite/QUICKSTART.md"
+                    ],
+                    "say": "ZeroStack sources changed."
+                }]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+
+        let mut engine = ZeroGuardEngine::from_sources(&[policy_path.clone()], Some(dir.clone()), Some(&dir));
+
+        // Docs-only edit does not match source-only globs
+        let v_doc = engine.check_finish_freshness(
+            Some("s_doc"),
+            &[(1, "0_Projects/ZeroGuard/README.md".into())],
+            &[],
+        );
+        assert_eq!(v_doc.decision, PolicyDecision::Allow);
+
+        // Source and QUICKSTART edits match; require_any satisfies freshness
+        let v_stale = engine.check_finish_freshness(
+            Some("s_src"),
+            &[(1, "0_Projects/ZeroGuard/zeroguard-py/zeroguard.py".into())],
+            &[],
+        );
+        assert_eq!(v_stale.decision, PolicyDecision::Warn);
+
+        let v_qs = engine.check_finish_freshness(
+            Some("s_qs"),
+            &[(1, "0_Projects/EcosystemConvergenceSuite/QUICKSTART.md".into())],
+            &[],
+        );
+        assert_eq!(v_qs.decision, PolicyDecision::Warn);
+
+        let v_alias = engine.check_finish_freshness(
+            Some("s_alias"),
+            &[(1, "0_Projects/HyperGate/hypergate-py/gateway_v2.py".into())],
+            &[(2, "python3 0_Projects/EcosystemConvergenceSuite/zerostack/cli.py check".into())],
+        );
+        assert_eq!(v_alias.decision, PolicyDecision::Allow);
+
+        // Antigravity Stop hook queues warn once per edit watermark
+        let edit_payload = json!({
+            "conversationId": "c_dedupe",
+            "cwd": dir.to_string_lossy(),
+            "toolCall": {"id": "t1", "name": "edit_file", "args": {"Path": "0_Projects/ZeroGuard/zeroguard-py/zeroguard.py"}}
+        })
+        .to_string();
+        handle_hook_event("antigravity", "PostToolUse", edit_payload.as_bytes(), &[policy_path.clone()], Some(&dir));
+
+        let stop_payload = json!({
+            "conversationId": "c_dedupe",
+            "cwd": dir.to_string_lossy(),
+            "terminationReason": "NO_TOOL_CALL",
+            "continuationActive": false,
+            "executionNum": 0
+        })
+        .to_string();
+        handle_hook_event("antigravity", "Stop", stop_payload.as_bytes(), &[policy_path.clone()], Some(&dir));
+        let warn_path = dir.join("sessions").join("c_dedupe.agy-warn");
+        let w1 = std::fs::read_to_string(&warn_path).unwrap_or_default();
+        assert_eq!(w1.lines().count(), 1, "first Stop should queue exactly 1 warning");
+        let _ = std::fs::remove_file(&warn_path);
+
+        // Second Stop with zero new edits must not re-queue
+        handle_hook_event("antigravity", "Stop", stop_payload.as_bytes(), &[policy_path], Some(&dir));
+        assert!(!warn_path.exists(), "repeated Stop without new edits should not re-warn");
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

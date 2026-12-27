@@ -246,7 +246,7 @@ pub fn lint_paths(paths: &[PathBuf], workspace_root: Option<&Path>) -> LintRepor
     let mut full = ZeroGuardEngine::new(all_rules.clone(), Some(root), None);
     for r in &all_rules {
         if r.when == RuleTrigger::Finish {
-            if let Some(ref req) = r.require {
+            if let Some(req) = r.require.as_deref().or_else(|| r.require_any.first().map(String::as_str)) {
                 let v = full.evaluate_command(req, None);
                 if v.decision == PolicyDecision::Deny {
                     diags.push(LintDiagnostic {

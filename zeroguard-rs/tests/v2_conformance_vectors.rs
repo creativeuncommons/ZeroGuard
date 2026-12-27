@@ -1326,4 +1326,59 @@ fn test_gate_g3_runtime_vectors() {
     // P1-27: timestamp > 19 digits rejected & i128 abs diff safe
     assert_eq!(verify_signed_webhook_rs(wh_key, "12345678901234567890", &"0".repeat(64), b"{}", 100, 300, 1024), Err("WEBHOOK_TIMESTAMP_INVALID"));
     assert_eq!(verify_signed_webhook_rs(wh_key, "100", &"0".repeat(64), b"{}", i64::MIN, 300, 1024), Err("WEBHOOK_TIMESTAMP_EXPIRED"));
+
+    // 7. Gate G3.1 Shared Vectors & Parity Regressions (Opus 5.6 + Astra 6.3 reconciled)
+    let g31 = &v["gate_g3_1_conformance"];
+    for case in g31["sql_vectors"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let res = validate_readonly_sql_rs(
+            case["sql"].as_str().unwrap(),
+            case["dialect"].as_str().unwrap(),
+            case["allow_show"].as_bool().unwrap(),
+        );
+        assert_eq!(res.is_ok(), case["expected_ok"].as_bool().unwrap(), "g3.1 sql mismatch on {} ({:?})", id, res);
+    }
+
+    // Delivery-ID bound webhook verifier (no fallback to unbound)
+    use zeroguard::g3_runtime::verify_signed_webhook_bound_rs;
+    for case in g31["bound_webhook_vectors"].as_array().unwrap() {
+        let id = case["id"].as_str().unwrap();
+        let did = case["delivery_id"].as_str().unwrap();
+        let ts = case["timestamp"].as_str().unwrap();
+        let body = case["body"].as_str().unwrap().as_bytes();
+        let mut msg = Vec::new();
+        msg.extend_from_slice(ts.as_bytes());
+        msg.push(b'.');
+        msg.extend_from_slice(did.as_bytes());
+        msg.push(b'.');
+        msg.extend_from_slice(body);
+        let sig: String = zeroguard::conformance::hmac_sha256(wh_key, &msg)
+            .iter()
+            .map(|b| format!("{:02x}", b))
+            .collect();
+        let res = verify_signed_webhook_bound_rs(wh_key, did, ts, &sig, body, case["now_s"].as_i64().unwrap(), 300, 1024 * 1024);
+        if case["expected_ok"].as_bool().unwrap() {
+            assert!(res.is_ok(), "{}", id);
+            // Swapping delivery_id must fail even with valid sig for another id
+            assert_eq!(
+                verify_signed_webhook_bound_rs(wh_key, "dlv-other", ts, &sig, body, case["now_s"].as_i64().unwrap(), 300, 1024 * 1024),
+                Err("WEBHOOK_SIGNATURE_INVALID")
+            );
+        } else {
+            assert_eq!(res.unwrap_err(), case["expected_error"].as_str().unwrap(), "{}", id);
+        }
+    }
+
+    // BudgetLedgerRs Default=hard_ceiling(true), reconfigure preserves live balances, TTL enforced
+    let mut bl = BudgetLedgerRs::default();
+    assert!(bl.hard_ceiling());
+    bl.configure_scope("team:t_cfg", 1000, 0, 0).unwrap();
+    bl.reserve_with_ttl("r_ttl", &["team:t_cfg".to_string()], 250, 500, 1000).unwrap();
+    bl.configure_scope("team:t_cfg", 2000, 0, 0).unwrap();
+    assert_eq!(bl.scopes["team:t_cfg"].limit, 2000);
+    assert_eq!(bl.scopes["team:t_cfg"].reserved, 250);
+    assert_eq!(bl.expire_at("r_ttl", 1499), Err("BUDGET_RESERVATION_NOT_EXPIRED"));
+    assert_eq!(bl.mark_dispatched_at("r_ttl", 1500), Err("BUDGET_RESERVATION_EXPIRED"));
+    assert!(bl.expire_at("r_ttl", 1500).is_ok());
+    assert_eq!(bl.scopes["team:t_cfg"].reserved, 0);
 }

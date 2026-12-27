@@ -71,6 +71,8 @@ struct AgySessionState {
     seq: u64,
     edited: Vec<(u64, String)>,
     passed: Vec<(u64, String)>,
+    #[serde(default)]
+    warned_finish_seq: u64,
 }
 
 fn update_agy_session_state(
@@ -108,6 +110,24 @@ fn load_agy_session_state(state_dir: &Path, session_id: &str) -> AgySessionState
         .ok()
         .and_then(|s| serde_json::from_str::<AgySessionState>(&s).ok())
         .unwrap_or_default()
+}
+
+fn mark_agy_finish_warned(state_dir: &Path, session_id: &str, seq: u64) {
+    let path = state_dir.join("sessions").join(format!("{}.state.json", safe_session_id(session_id)));
+    if let Some(p) = path.parent() {
+        let _ = fs::create_dir_all(p);
+    }
+    let mut state = fs::read_to_string(&path)
+        .ok()
+        .and_then(|s| serde_json::from_str::<AgySessionState>(&s).ok())
+        .unwrap_or_default();
+    state.warned_finish_seq = state.warned_finish_seq.max(seq);
+    if let Ok(raw) = serde_json::to_string(&state) {
+        let tmp = path.with_extension("tmp");
+        if fs::write(&tmp, raw).is_ok() {
+            let _ = fs::rename(tmp, path);
+        }
+    }
 }
 
 fn record_session_denial_and_maybe_escalate(
@@ -351,7 +371,11 @@ pub fn handle_hook_event(
                     return (0, json!({"decision": "continue", "reason": verdict.reason}).to_string());
                 }
                 if verdict.decision == PolicyDecision::Warn {
-                    queue_agy_warning(&state_dir, session_id, &format!("**ZeroGuard Finish Warning**: {}", verdict.reason));
+                    let latest_edit_seq = st.edited.iter().map(|(s, _)| *s).max().unwrap_or(0);
+                    if latest_edit_seq > st.warned_finish_seq {
+                        queue_agy_warning(&state_dir, session_id, &format!("**ZeroGuard Finish Warning**: {}", verdict.reason));
+                        mark_agy_finish_warned(&state_dir, session_id, latest_edit_seq);
+                    }
                 }
                 return (0, "{}".into());
             }
