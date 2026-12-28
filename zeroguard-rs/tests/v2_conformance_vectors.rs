@@ -14,10 +14,16 @@ use zeroguard::conformance::{
 
 fn load_vectors() -> Value {
     let manifest_dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let sub_path = manifest_dir.join("../../../tests/conformance_vectors/v2_core_vectors.json");
-    let mono_path = manifest_dir.join("../../EcosystemConvergenceSuite/tests/conformance_vectors/v2_core_vectors.json");
-    let path = if sub_path.exists() { sub_path } else { mono_path };
-    let raw = fs::read_to_string(&path).expect("failed to read v2_core_vectors.json");
+    let candidates = [
+        manifest_dir.join("../../../tests/conformance_vectors/v2_core_vectors.json"),
+        manifest_dir.join("../../EcosystemConvergenceSuite/tests/conformance_vectors/v2_core_vectors.json"),
+        manifest_dir.join("tests/v2_core_vectors.json"),
+    ];
+    let path = candidates
+        .iter()
+        .find(|p| p.exists())
+        .unwrap_or_else(|| panic!("v2_core_vectors.json not found in {:?}", candidates));
+    let raw = fs::read_to_string(path).expect("failed to read v2_core_vectors.json");
     serde_json::from_str(&raw).expect("failed to parse v2_core_vectors.json")
 }
 

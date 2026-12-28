@@ -1,0 +1,5388 @@
+{
+  "schema_version": "2.0.0-g1",
+  "spec_ref": "docs/v2/CONFORMANCE_SPEC.md",
+  "fixture_contract": {
+    "encoding": "ASCII-escaped JSON (ensure_ascii=true).",
+    "unicode_version_fixture_recorded": "15.0.0",
+    "test_hmac_key_utf8": "zerostack-g0-test-key-do-not-use-in-prod",
+    "approval_mac_domain": "zerostack.approval.v1",
+    "error_precedence": "Follow exact numbered precedence in docs/v2/CONFORMANCE_SPEC.md."
+  },
+  "jcs_rfc8785": {
+    "valid_cases": [
+      {
+        "id": "jcs-basic-sort",
+        "input": {
+          "b": 1,
+          "a": {
+            "z": true,
+            "y": null
+          },
+          "m": [
+            3,
+            2,
+            1
+          ]
+        },
+        "expected_canonical": "{\"a\":{\"y\":null,\"z\":true},\"b\":1,\"m\":[3,2,1]}",
+        "expected_sha256": "c6cef0c94ee0ad868b566f66b35632e2ff4e84910c073c2066150e453bff1df6"
+      },
+      {
+        "id": "jcs-utf16-key-order",
+        "input": {
+          "\ufb33": "bmp",
+          "\ud83d\ude00": "supp"
+        },
+        "expected_canonical": "{\"\ud83d\ude00\":\"supp\",\"\ufb33\":\"bmp\"}",
+        "expected_sha256": "42d8a01f2f9a4a1e72f5dd15ba382d7212765b968562a7a18ddea2afcdfa4c01"
+      },
+      {
+        "id": "jcs-neg-zero",
+        "input": {
+          "amount": -0.0
+        },
+        "expected_canonical": "{\"amount\":0}",
+        "expected_sha256": "e6a312b1d452aa705e11d045f19ba9f7097fbbc3a7ef956573c98e6d81203b6a"
+      },
+      {
+        "id": "jcs-num-1-0",
+        "input": {
+          "n": 1.0
+        },
+        "expected_canonical": "{\"n\":1}",
+        "expected_sha256": "2bfd14f43d17fc7cea24e0917a8879b4b2f880b8baeec1b9d90fbaad655e71bd"
+      },
+      {
+        "id": "jcs-num-1e-6",
+        "input": {
+          "n": 1e-06
+        },
+        "expected_canonical": "{\"n\":0.000001}",
+        "expected_sha256": "28343867a0be00aee19f81aa90cfd6c646878b9303fa15410d16bfd3f8894578"
+      },
+      {
+        "id": "jcs-num-1e-7",
+        "input": {
+          "n": 1e-07
+        },
+        "expected_canonical": "{\"n\":1e-7}",
+        "expected_sha256": "747d6d23b64d1b2d579adb832b44de31c91c875bbef7a8e397f5d183a746b54b"
+      },
+      {
+        "id": "jcs-num-1e16",
+        "input": {
+          "n": 1e+16
+        },
+        "expected_canonical": "{\"n\":10000000000000000}",
+        "expected_sha256": "eeaabeef190f1cc3c67e3f9fb3c801baa5703ab64870a35f3f0d404117cc5c0b"
+      },
+      {
+        "id": "jcs-num-1e20",
+        "input": {
+          "n": 1e+20
+        },
+        "expected_canonical": "{\"n\":100000000000000000000}",
+        "expected_sha256": "58d2d5b8dd4228ab5775ce84f996718fa19ed49872271e9649b70cebaca26a09"
+      },
+      {
+        "id": "jcs-num-1e21",
+        "input": {
+          "n": 1e+21
+        },
+        "expected_canonical": "{\"n\":1e+21}",
+        "expected_sha256": "f1ee2b60ee95a3170fdc07a577e5f3514ced26867443d69da265acadead81007"
+      },
+      {
+        "id": "jcs-safe-int-max",
+        "input": {
+          "n": 9007199254740991
+        },
+        "expected_canonical": "{\"n\":9007199254740991}",
+        "expected_sha256": "e1da48c6a6089f06ecb4e0a2259e658e3786b2420f52baccdf929ec6460d7b41"
+      },
+      {
+        "id": "jcs-int64-max-as-decimal-string",
+        "input": {
+          "micro_usd": "9223372036854775807"
+        },
+        "expected_canonical": "{\"micro_usd\":\"9223372036854775807\"}",
+        "expected_sha256": "dd988f929dc0990fb8e3761a30d109c7a191a8d94a9e51c4f83b7a4b61c7d07a"
+      },
+      {
+        "id": "jcs-control-chars",
+        "input": {
+          "s": "a\u0000b\nc\td\re"
+        },
+        "expected_canonical": "{\"s\":\"a\\u0000b\\nc\\td\\re\"}",
+        "expected_sha256": "7b97eea249c7dcea093575e5ee12384887711b678124e20cd7699584a6a042ba"
+      },
+      {
+        "id": "jcs-rfc8785-midpoint-tie-even",
+        "input": {
+          "n": 1424953923781206.2
+        },
+        "expected_canonical": "{\"n\":1424953923781206.2}",
+        "expected_sha256": "c620a6071bc4870e99e38aeff2dbb0ae03cb7d525d60f0cad1b1abcb5bfafe05",
+        "raw_json": "{\"n\":1424953923781206.2}"
+      },
+      {
+        "id": "jcs-rfc8785-integral-float-counterex",
+        "input": {
+          "n": 1.0000000000000001e+18
+        },
+        "expected_canonical": "{\"n\":1000000000000000100}",
+        "expected_sha256": "135ffdd59049a5e11240ffb79e442f05598d44264979ef4b47ba99b1bc1465d8",
+        "raw_json": "{\"n\":1.0000000000000001e+18}"
+      },
+      {
+        "id": "jcs-rfc8785-subnormal-min",
+        "input": {
+          "n": 5e-324
+        },
+        "expected_canonical": "{\"n\":5e-324}",
+        "expected_sha256": "cf4df7d2834198d284947133d3ec7a66f3d94e8d447cac6a0783324211b36d43",
+        "raw_json": "{\"n\":5e-324}"
+      },
+      {
+        "id": "jcs-rfc8785-max-f64",
+        "input": {
+          "n": 1.7976931348623157e+308
+        },
+        "expected_canonical": "{\"n\":1.7976931348623157e+308}",
+        "expected_sha256": "9599e0f9672bfa5d654b432fa5f9b7ee04f35c607b3a3ff01ce97b070f8f2648",
+        "raw_json": "{\"n\":1.7976931348623157e+308}"
+      }
+    ],
+    "reject_cases": [
+      {
+        "id": "jcs-dup-key-top",
+        "raw_json": "{\"a\":1,\"a\":2}",
+        "expected_error": "INVALID_JSON_DUPLICATE_KEY"
+      },
+      {
+        "id": "jcs-dup-key-escaped-equiv",
+        "raw_json": "{\"a\":1,\"\\u0061\":2}",
+        "expected_error": "INVALID_JSON_DUPLICATE_KEY"
+      },
+      {
+        "id": "jcs-dup-key-nested",
+        "raw_json": "{\"outer\":{\"role\":\"read\",\"role\":\"admin\"}}",
+        "expected_error": "INVALID_JSON_DUPLICATE_KEY"
+      },
+      {
+        "id": "jcs-nan-reject",
+        "raw_json": "{\"x\":NaN}",
+        "expected_error": "INVALID_JSON_NON_FINITE"
+      },
+      {
+        "id": "jcs-lone-surrogate-reject",
+        "raw_json": "{\"s\":\"\\uD800\"}",
+        "expected_error": "INVALID_JSON_LONE_SURROGATE"
+      },
+      {
+        "id": "jcs-unsafe-int-2p53",
+        "raw_json": "{\"n\":9007199254740992}",
+        "expected_error": "INVALID_JSON_UNSAFE_INTEGER"
+      },
+      {
+        "id": "jcs-unsafe-int-2p53-plus1",
+        "raw_json": "{\"n\":9007199254740993}",
+        "expected_error": "INVALID_JSON_UNSAFE_INTEGER"
+      },
+      {
+        "id": "jcs-unsafe-int-int64-max",
+        "raw_json": "{\"n\":9223372036854775807}",
+        "expected_error": "INVALID_JSON_UNSAFE_INTEGER"
+      }
+    ]
+  },
+  "micro_usd_budget": {
+    "pricing_ceil_cases": [
+      {
+        "id": "price-exact",
+        "tokens": 1000,
+        "price_per_1m_micro_usd": 3000000,
+        "expected_micro_usd": 3000
+      },
+      {
+        "id": "price-rounds-up",
+        "tokens": 1,
+        "price_per_1m_micro_usd": 500000,
+        "expected_micro_usd": 1
+      },
+      {
+        "id": "price-zero-tokens",
+        "tokens": 0,
+        "price_per_1m_micro_usd": 15000000,
+        "expected_micro_usd": 0
+      },
+      {
+        "id": "price-i64-narrowing-overflow-deny",
+        "tokens": 9223372036854775807,
+        "price_per_1m_micro_usd": 9223372036854775807,
+        "expected_error": "BUDGET_ARITHMETIC_OVERFLOW",
+        "note": "Intermediate product fits i128, but resulting micro_usd exceeds signed i64::MAX."
+      }
+    ],
+    "reservation_state_cases": [
+      {
+        "id": "reserve-atomic-ok",
+        "scopes": {
+          "session": {
+            "limit": "100000",
+            "committed": "20000",
+            "reserved": "10000"
+          },
+          "team": {
+            "limit": "500000",
+            "committed": "400000",
+            "reserved": "20000"
+          }
+        },
+        "request_reserve_micro_usd": "70000",
+        "expected_state": "RESERVED",
+        "expected_decision": "ALLOW",
+        "expected_remaining": {
+          "session": "0",
+          "team": "10000"
+        }
+      },
+      {
+        "id": "reserve-atomic-deny-no-partial",
+        "scopes": {
+          "session": {
+            "limit": "100000",
+            "committed": "20000",
+            "reserved": "0"
+          },
+          "team": {
+            "limit": "500000",
+            "committed": "450000",
+            "reserved": "20000"
+          }
+        },
+        "request_reserve_micro_usd": "50000",
+        "expected_decision": "DENY",
+        "expected_error": "BUDGET_EXCEEDED",
+        "expected_mutation": false
+      },
+      {
+        "id": "tx-dispatch-then-settle",
+        "from_state": "RESERVED",
+        "op": "DISPATCH_THEN_SETTLE",
+        "reserved_micro_usd": "70000",
+        "actual_micro_usd": "42500",
+        "expected_state": "SETTLED",
+        "expected_released_micro_usd": "27500",
+        "expected_overrun": false
+      },
+      {
+        "id": "tx-settle-overrun-trips-breaker",
+        "from_state": "DISPATCHED",
+        "op": "SETTLE",
+        "reserved_micro_usd": "50000",
+        "actual_micro_usd": "61000",
+        "expected_state": "SETTLED",
+        "expected_released_micro_usd": "0",
+        "expected_overrun": true,
+        "expected_breaker_tripped": true
+      },
+      {
+        "id": "tx-settle-after-released-rejected",
+        "from_state": "RELEASED",
+        "op": "SETTLE",
+        "expected_error": "BUDGET_INVALID_TRANSITION",
+        "expected_mutation": false
+      },
+      {
+        "id": "tx-release-after-settled-rejected",
+        "from_state": "SETTLED",
+        "op": "RELEASE",
+        "expected_error": "BUDGET_INVALID_TRANSITION",
+        "expected_mutation": false
+      },
+      {
+        "id": "tx-release-after-dispatched-rejected",
+        "from_state": "DISPATCHED",
+        "op": "RELEASE",
+        "expected_error": "BUDGET_INVALID_TRANSITION",
+        "expected_mutation": false
+      },
+      {
+        "id": "tx-abort-after-dispatch-unknown-outcome",
+        "from_state": "DISPATCHED",
+        "op": "STREAM_ABORT_OR_TIMEOUT",
+        "expected_state": "UNKNOWN_OUTCOME",
+        "expected_liability_preserved": true
+      },
+      {
+        "id": "tx-duplicate-settle-same-amount-idempotent",
+        "from_state": "SETTLED",
+        "op": "SETTLE",
+        "settled_actual_micro_usd": "42500",
+        "incoming_actual_micro_usd": "42500",
+        "expected_decision": "ALLOW_NOOP"
+      },
+      {
+        "id": "tx-duplicate-settle-conflict-amount",
+        "from_state": "SETTLED",
+        "op": "SETTLE",
+        "settled_actual_micro_usd": "42500",
+        "incoming_actual_micro_usd": "49000",
+        "expected_error": "BUDGET_SETTLEMENT_CONFLICT",
+        "expected_mutation": false
+      },
+      {
+        "id": "tx-expire-only-reserved",
+        "from_state": "RESERVED",
+        "op": "EXPIRE",
+        "expected_state": "EXPIRED"
+      },
+      {
+        "id": "tx-expire-unknown-outcome-rejected",
+        "from_state": "UNKNOWN_OUTCOME",
+        "op": "EXPIRE",
+        "expected_error": "BUDGET_INVALID_TRANSITION"
+      }
+    ]
+  },
+  "unicode_normalization_segments": [
+    {
+      "id": "uni-ligature-fi-partial-match",
+      "original": "con\ufb01dential",
+      "expected_shadow": "confidential",
+      "pattern_in_shadow": "fi",
+      "shadow_match_span": [
+        3,
+        5
+      ],
+      "expected_original_span": [
+        3,
+        4
+      ],
+      "expected_redacted_transport": "con[REDACTED_1]dential",
+      "expected_restored_original": "con\ufb01dential"
+    },
+    {
+      "id": "uni-ligature-fi-partial-f-expand",
+      "original": "con\ufb01dential",
+      "expected_shadow": "confidential",
+      "pattern_in_shadow": "nf",
+      "shadow_match_span": [
+        2,
+        4
+      ],
+      "expected_original_span": [
+        2,
+        4
+      ],
+      "expected_redacted_transport": "co[REDACTED_1]dential",
+      "expected_restored_original": "con\ufb01dential"
+    },
+    {
+      "id": "uni-fullwidth-digits",
+      "original": "SSN: \uff11\uff12\uff13-\uff14\uff15-\uff16\uff17\uff18\uff19",
+      "expected_shadow": "SSN: 123-45-6789",
+      "pattern_in_shadow": "123-45-6789",
+      "shadow_match_span": [
+        5,
+        16
+      ],
+      "expected_original_span": [
+        5,
+        16
+      ],
+      "expected_redacted_transport": "SSN: [SSN_1]",
+      "expected_restored_original": "SSN: \uff11\uff12\uff13-\uff14\uff15-\uff16\uff17\uff18\uff19"
+    },
+    {
+      "id": "uni-zwsp-cf",
+      "original": "SSN: 123-\u200b45-\u200b6789",
+      "expected_shadow": "SSN: 123-45-6789",
+      "pattern_in_shadow": "123-45-6789",
+      "shadow_match_span": [
+        5,
+        16
+      ],
+      "expected_original_span": [
+        5,
+        18
+      ],
+      "expected_redacted_transport": "SSN: [SSN_1]",
+      "expected_restored_original": "SSN: 123-\u200b45-\u200b6789"
+    },
+    {
+      "id": "uni-combining-mark-reorder",
+      "original": "e\u0301\u0323",
+      "expected_shadow": "\u1eb9\u0301",
+      "pattern_in_shadow": null,
+      "expected_redacted_transport": "e\u0301\u0323",
+      "expected_restored_original": "e\u0301\u0323"
+    },
+    {
+      "id": "uni-hangul-composition",
+      "original": "\u1112\u1161\u11ab",
+      "expected_shadow": "\ud55c",
+      "pattern_in_shadow": null,
+      "expected_redacted_transport": "\u1112\u1161\u11ab",
+      "expected_restored_original": "\u1112\u1161\u11ab"
+    },
+    {
+      "id": "uni-emoji-zwj-preserved",
+      "original": "ok \ud83d\udc68\u200d\ud83d\udcbb done",
+      "expected_shadow": "ok \ud83d\udc68\ud83d\udcbb done",
+      "pattern_in_shadow": null,
+      "expected_redacted_transport": "ok \ud83d\udc68\u200d\ud83d\udcbb done",
+      "expected_restored_original": "ok \ud83d\udc68\u200d\ud83d\udcbb done"
+    },
+    {
+      "id": "uni-residual-e-zwsp-acute",
+      "original": "e\u200b\u0301",
+      "expected_shadow": "e\u0301",
+      "pattern_in_shadow": null,
+      "expected_redacted_transport": "e\u200b\u0301",
+      "expected_restored_original": "e\u200b\u0301"
+    }
+  ],
+  "identity_token_validation": {
+    "defaults": {
+      "now_s": 1700001000,
+      "clock_skew_s": 60,
+      "trusted_internal_iss": "https://zeromcp.local",
+      "trusted_internal_aud": "zeromcp-runtime",
+      "trusted_internal_tenant": "tenant_acme",
+      "trusted_external_iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+      "trusted_external_aud": "api://zerostack-gateway",
+      "trusted_tid": "11111111-1111-1111-1111-111111111111"
+    },
+    "cases": [
+      {
+        "id": "tok-alg-confusion-hs256-external",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {},
+        "expected_decision": "DENY",
+        "expected_error": "ALG_CONFUSION_DENIED"
+      },
+      {
+        "id": "tok-alg-none",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "none"
+        },
+        "signature_valid": true,
+        "claims": {},
+        "expected_decision": "DENY",
+        "expected_error": "ALG_CONFUSION_DENIED"
+      },
+      {
+        "id": "tok-unknown-crit-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256",
+          "crit": [
+            "x-evil"
+          ]
+        },
+        "signature_valid": true,
+        "claims": {},
+        "expected_decision": "DENY",
+        "expected_error": "UNKNOWN_CRIT"
+      },
+      {
+        "id": "tok-invalid-sig-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": false,
+        "claims": {},
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_SIGNATURE"
+      },
+      {
+        "id": "tok-internal-hs256-complete-ok",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:ops-bot",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "tok-external-entra-delegated-ok",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "tok-entra-app-only-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "app1",
+          "sub": "app1",
+          "idtyp": "app",
+          "roles": [
+            "App.ReadAll"
+          ],
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-entra-id-token-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaa",
+          "sub": "pair1",
+          "nonce": "abc",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-wrong-aud-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://other-service",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_AUD_INVALID"
+      },
+      {
+        "id": "tok-wrong-iss-tid-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/99999999-9999-9999-9999-999999999999/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_ISS_TENANT_MISMATCH"
+      },
+      {
+        "id": "tok-expired-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700000900
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_EXPIRED"
+      },
+      {
+        "id": "tok-nbf-future-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000,
+          "nbf": 1700001200
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_NOT_YET_VALID"
+      },
+      {
+        "id": "tok-internal-sub-tenant-mismatch-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:other_tenant:ops-bot",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_ISS_TENANT_MISMATCH"
+      },
+      {
+        "id": "tok-internal-init-human-nonhuman-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:ops-bot",
+          "initiating_human": "service:tenant_acme:svc-1",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-internal-init-human-wrong-tenant-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:ops-bot",
+          "initiating_human": "human:other_tenant:alice",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_ISS_TENANT_MISMATCH"
+      },
+      {
+        "id": "tok-external-scope-not-scp-denied",
+        "token_domain": "external_idp",
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scope": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-id-nonce-with-roles-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "nonce": "n1",
+          "roles": [
+            "Reader"
+          ],
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-ambiguous-no-scp-no-idtyp-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "roles": [
+            "Reader"
+          ],
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-explicit-app-only-ok",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "app-sub",
+          "idtyp": "app",
+          "roles": [
+            "App.Read"
+          ],
+          "exp": 1700002000
+        },
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "tok-external-invalid-scp-chars-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "bad\"scope",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-invalid-oid-colon-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "a:b",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-app-only-with-scp-contradiction-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "app-sub",
+          "idtyp": "app",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-app-only-oid-ctrl-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "abc\u0001",
+          "sub": "app-sub",
+          "idtyp": "app",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-delegated-sub-ctrl-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "u\u0001",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-scp-double-space-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "read  write",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-null-oid-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": null,
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-app-only-null-scp-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "app-sub",
+          "idtyp": "app",
+          "scp": null,
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-nonce-ctrl-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "nonce": "a\u0001b",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-bad-oid-no-scp-precedence",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "bad oid",
+          "sub": "pair1",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-internal-human-contradictory-ih-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "human:tenant_acme:alice",
+          "initiating_human": "human:tenant_acme:bob",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_ISS_TENANT_MISMATCH"
+      },
+      {
+        "id": "tok-external-scp-array-okta-allowed",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": [
+            "data.read"
+          ],
+          "exp": 1700002000
+        },
+        "expected_decision": "ALLOW",
+        "expected_error": null
+      },
+      {
+        "id": "tok-external-app-only-invalid-oid-colon-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "a:b",
+          "sub": "app-sub",
+          "idtyp": "app",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-blank-oid-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "   ",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-app-only-blank-oid-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "",
+          "sub": "app-sub",
+          "idtyp": "app",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-sub-c1-ctrl-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair\u00851",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-crit-missing-from-header-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256",
+          "crit": [
+            "x-ext"
+          ]
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "p1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "UNKNOWN_CRIT"
+      },
+      {
+        "id": "tok-crit-duplicate-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256",
+          "crit": [
+            "x-ext",
+            "x-ext"
+          ],
+          "x-ext": 1
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "p1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "UNKNOWN_CRIT"
+      },
+      {
+        "id": "tok-b64-false-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256",
+          "b64": false
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "p1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "UNKNOWN_CRIT"
+      },
+      {
+        "id": "tok-internal-iss-u001f-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "\u001f",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:bot",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-internal-tenant-u001f-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "\u001f",
+          "sub": "agent:tenant_acme:bot",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_ISS_TENANT_MISMATCH"
+      },
+      {
+        "id": "tok-internal-id-token-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:bot",
+          "token_purpose": "tool_dispatch",
+          "idtyp": "id",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-internal-app-with-scp-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:bot",
+          "token_purpose": "tool_dispatch",
+          "idtyp": "app",
+          "scp": "r",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-internal-nonce-ctrl-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:bot",
+          "token_purpose": "tool_dispatch",
+          "nonce": "a\u0001b",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-delegated-missing-oid-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "require_oid": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-delegated-missing-oid-opt-out-ok",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "require_oid": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "tok-external-act-sub-ctrl-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "act": {
+            "sub": "bot\n1"
+          },
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-external-token-purpose-ctrl-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "token_purpose": "x\u0001",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-internal-app-only-human-sub-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "human:tenant_acme:alice",
+          "idtyp": "app",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-non-string-idtyp-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "idtyp": [
+            "app"
+          ],
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-aud-array-ctrl-member-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": [
+            "api://zerostack-gateway",
+            "other\u0085x"
+          ],
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "TOKEN_AUD_INVALID"
+      },
+      {
+        "id": "tok-external-idtyp-uppercase-app-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "svc1",
+          "idtyp": "APP",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-idtyp-mixed-id-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": true,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "pair1",
+          "scp": "data.read",
+          "idtyp": "Id",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-external-idtyp-padded-app-denied",
+        "token_domain": "external_idp",
+        "require_delegated_user": false,
+        "header": {
+          "alg": "RS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://login.microsoftonline.com/11111111-1111-1111-1111-111111111111/v2.0",
+          "aud": "api://zerostack-gateway",
+          "tid": "11111111-1111-1111-1111-111111111111",
+          "oid": "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+          "sub": "svc1",
+          "idtyp": " app ",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "INVALID_TOKEN_TYPE"
+      },
+      {
+        "id": "tok-internal-oid-ctrl-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:ops-bot",
+          "oid": "x\u0001",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-exp-exceeds-safe-int-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:ops-bot",
+          "token_purpose": "tool_dispatch",
+          "exp": 9007199254740992
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      },
+      {
+        "id": "tok-nbf-below-neg-safe-int-denied",
+        "token_domain": "internal_zeromcp",
+        "header": {
+          "alg": "HS256"
+        },
+        "signature_valid": true,
+        "claims": {
+          "iss": "https://zeromcp.local",
+          "aud": "zeromcp-runtime",
+          "tenant_id": "tenant_acme",
+          "sub": "agent:tenant_acme:ops-bot",
+          "token_purpose": "tool_dispatch",
+          "exp": 1700002000,
+          "nbf": -9007199254740992
+        },
+        "expected_decision": "DENY",
+        "expected_error": "MISSING_CLAIM"
+      }
+    ]
+  },
+  "identity_claim_policy": {
+    "note": "Isolated claim-policy evaluation AFTER token validation succeeded.",
+    "cases": [
+      {
+        "id": "pol-entra-hasgroups-req-group",
+        "claims": {
+          "hasgroups": true,
+          "roles": [
+            "reader"
+          ]
+        },
+        "required_groups": [
+          "grp-fin"
+        ],
+        "expected_groups_state": "UNKNOWN",
+        "expected_decision": "DENY",
+        "expected_error": "GROUP_OVERAGE_UNKNOWN"
+      },
+      {
+        "id": "pol-entra-claim-names-denied-group-beats-role-allow",
+        "claims": {
+          "_claim_names": {
+            "groups": "src1"
+          },
+          "roles": [
+            "reader"
+          ]
+        },
+        "required_roles": [
+          "reader"
+        ],
+        "denied_groups": [
+          "grp-blocked"
+        ],
+        "expected_groups_state": "UNKNOWN",
+        "expected_decision": "DENY",
+        "expected_error": "GROUP_OVERAGE_UNKNOWN"
+      },
+      {
+        "id": "pol-absent-groups-defaults-unknown-denied-group",
+        "claims": {
+          "roles": [
+            "reader"
+          ]
+        },
+        "absent_groups_means_empty": false,
+        "denied_groups": [
+          "grp-blocked"
+        ],
+        "expected_groups_state": "UNKNOWN",
+        "expected_decision": "DENY",
+        "expected_error": "GROUP_OVERAGE_UNKNOWN"
+      },
+      {
+        "id": "pol-absent-groups-issuer-explicit-empty",
+        "claims": {
+          "roles": [
+            "reader"
+          ]
+        },
+        "absent_groups_means_empty": true,
+        "denied_groups": [
+          "grp-blocked"
+        ],
+        "expected_groups_state": "KNOWN",
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "pol-known-group-denied",
+        "claims": {
+          "groups": [
+            "grp-blocked"
+          ],
+          "roles": [
+            "reader"
+          ]
+        },
+        "required_roles": [
+          "reader"
+        ],
+        "denied_groups": [
+          "grp-blocked"
+        ],
+        "expected_groups_state": "KNOWN",
+        "expected_decision": "DENY",
+        "expected_error": "GROUP_DENIED"
+      },
+      {
+        "id": "pol-overage-plus-explicit-groups-stays-unknown",
+        "claims": {
+          "hasgroups": true,
+          "groups": [
+            "grp-fin"
+          ]
+        },
+        "required_groups": [
+          "grp-fin"
+        ],
+        "expected_groups_state": "UNKNOWN",
+        "expected_decision": "DENY",
+        "expected_error": "GROUP_OVERAGE_UNKNOWN"
+      },
+      {
+        "id": "pol-overage-role-only-rule-allowed",
+        "claims": {
+          "_claim_names": {
+            "groups": "src1"
+          },
+          "roles": [
+            "reader"
+          ]
+        },
+        "required_roles": [
+          "reader"
+        ],
+        "expected_groups_state": "UNKNOWN",
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "pol-rfc8693-nested-act-no-elevate",
+        "claims": {
+          "scp": "data.read",
+          "act": {
+            "sub": "agent:a",
+            "scp": "admin.all",
+            "act": {
+              "sub": "admin:root",
+              "scp": "super.all"
+            }
+          }
+        },
+        "required_scopes": [
+          "admin.all"
+        ],
+        "expected_decision": "DENY",
+        "expected_error": "SCOPE_DENIED"
+      },
+      {
+        "id": "pol-app-only-ignores-scope-denied",
+        "claims": {
+          "idtyp": "app",
+          "scope": "db.write",
+          "roles": [
+            "App.Read"
+          ]
+        },
+        "required_scopes": [
+          "db.write"
+        ],
+        "expected_decision": "DENY",
+        "expected_error": "SCOPE_DENIED"
+      },
+      {
+        "id": "pol-external-scope-claim-does-not-elevate-scp",
+        "trust_domain": "external_idp",
+        "claims": {
+          "scp": "data.read",
+          "scope": "db.write"
+        },
+        "required_scopes": [
+          "db.write"
+        ],
+        "expected_decision": "DENY",
+        "expected_error": "SCOPE_DENIED"
+      },
+      {
+        "id": "pol-external-scopes-array-does-not-elevate",
+        "trust_domain": "external_idp",
+        "claims": {
+          "scp": "data.read",
+          "scopes": [
+            "admin.all"
+          ]
+        },
+        "required_scopes": [
+          "admin.all"
+        ],
+        "expected_decision": "DENY",
+        "expected_error": "SCOPE_DENIED"
+      },
+      {
+        "id": "pol-external-scp-array-okta-allowed",
+        "trust_domain": "external_idp",
+        "claims": {
+          "scp": [
+            "data.read"
+          ]
+        },
+        "required_scopes": [
+          "data.read"
+        ],
+        "expected_decision": "ALLOW",
+        "expected_error": null
+      },
+      {
+        "id": "pol-internal-scope-and-scopes-allowed",
+        "trust_domain": "internal_zeromcp",
+        "claims": {
+          "scope": "data.read",
+          "scopes": [
+            "db.write"
+          ]
+        },
+        "required_scopes": [
+          "data.read",
+          "db.write"
+        ],
+        "expected_decision": "ALLOW"
+      }
+    ]
+  },
+  "tool_registry_and_access_mode": {
+    "pinning_case": {
+      "id": "reg-snowflake-pin",
+      "metadata": {
+        "name": "snowflake.query_warehouse",
+        "version": "1.0.0",
+        "description": "Execute a least-privilege warehouse read query.",
+        "input_schema": {
+          "type": "object",
+          "required": [
+            "sql"
+          ],
+          "properties": {
+            "sql": {
+              "type": "string"
+            },
+            "limit": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "expected_canonical": "{\"description\":\"Execute a least-privilege warehouse read query.\",\"input_schema\":{\"properties\":{\"limit\":{\"type\":\"integer\"},\"sql\":{\"type\":\"string\"}},\"required\":[\"sql\"],\"type\":\"object\"},\"name\":\"snowflake.query_warehouse\",\"version\":\"1.0.0\"}",
+      "expected_metadata_sha256": "e246d0c58ad358f3dfef6c3443aeb53751aa71f8d6596fc6677963cf57e5730f"
+    },
+    "ladder_cases": [
+      {
+        "id": "cls-revoked",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "revoked": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "TOOL_REVOKED_DENIED"
+      },
+      {
+        "id": "cls-drift-mismatch",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "revoked": false,
+        "expected_sha256": "e246d0c58ad358f3dfef6c3443aeb53751aa71f8d6596fc6677963cf57e5730f",
+        "actual_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "expected_decision": "DENY",
+        "expected_error": "TOOL_DRIFT_DENIED"
+      },
+      {
+        "id": "cls-unknown-dry-run",
+        "tool_name": "unknown.tool",
+        "registered": false,
+        "dry_run": true,
+        "expected_access_mode": "UNCLASSIFIED",
+        "expected_decision": "DENY",
+        "expected_error": "UNCLASSIFIED_DENY"
+      },
+      {
+        "id": "cls-deny-tools",
+        "tool_name": "danger.drop",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "deny_tools": [
+          "danger.*"
+        ],
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "ACCESS_MODE_DENIED"
+      },
+      {
+        "id": "cls-empty-allowlist-denies-all",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "allow_tools": [],
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "ALLOWLIST_DENIED"
+      },
+      {
+        "id": "cls-sensitive-read-no-data-policy",
+        "tool_name": "snowflake.read_pii",
+        "registered": true,
+        "admin_access_mode": "SENSITIVE_READ",
+        "has_data_access_policy": false,
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "DATA_ACCESS_DENIED"
+      },
+      {
+        "id": "cls-mutating-no-configured-scope",
+        "tool_name": "snowflake.insert",
+        "registered": true,
+        "admin_access_mode": "MUTATING",
+        "required_scopes": [],
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "SCOPE_DENIED"
+      },
+      {
+        "id": "cls-mutating-dry-run",
+        "tool_name": "snowflake.insert",
+        "registered": true,
+        "admin_access_mode": "MUTATING",
+        "required_scopes": [
+          "db.write"
+        ],
+        "caller_scopes": [
+          "db.write"
+        ],
+        "dry_run": true,
+        "expected_decision": "INTERCEPT_SHADOW"
+      },
+      {
+        "id": "cls-external-effect-dry-run",
+        "tool_name": "notify.webhook",
+        "registered": true,
+        "admin_access_mode": "EXTERNAL_EFFECT",
+        "required_scopes": [
+          "hook.send"
+        ],
+        "caller_scopes": [
+          "hook.send"
+        ],
+        "dry_run": true,
+        "expected_decision": "INTERCEPT_SHADOW"
+      },
+      {
+        "id": "cls-live-mutating-require-approval",
+        "tool_name": "snowflake.grant_role",
+        "registered": true,
+        "admin_access_mode": "MUTATING",
+        "required_scopes": [
+          "iam.grant"
+        ],
+        "caller_scopes": [
+          "iam.grant"
+        ],
+        "requires_hitl": true,
+        "dry_run": false,
+        "expected_decision": "REQUIRE_APPROVAL"
+      },
+      {
+        "id": "cls-privileged-granted-dry-run",
+        "tool_name": "snowflake.admin",
+        "registered": true,
+        "admin_access_mode": "PRIVILEGED",
+        "has_privileged_grant": true,
+        "dry_run": true,
+        "expected_decision": "INTERCEPT_SHADOW"
+      },
+      {
+        "id": "cls-privileged-no-grant",
+        "tool_name": "snowflake.admin",
+        "registered": true,
+        "admin_access_mode": "PRIVILEGED",
+        "has_privileged_grant": false,
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "ACCESS_MODE_DENIED"
+      },
+      {
+        "id": "cls-verified-read-dry-run",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "dry_run": true,
+        "expected_decision": "ALLOW_LIVE"
+      },
+      {
+        "id": "cls-verified-read-requires-hitl",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "requires_hitl": true,
+        "dry_run": false,
+        "expected_decision": "REQUIRE_APPROVAL"
+      },
+      {
+        "id": "cls-verified-read-requires-hitl-dry-run",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "requires_hitl": true,
+        "dry_run": true,
+        "expected_decision": "INTERCEPT_SHADOW"
+      },
+      {
+        "id": "cls-sensitive-read-requires-hitl-dry-run",
+        "tool_name": "snowflake.read_pii",
+        "registered": true,
+        "admin_access_mode": "SENSITIVE_READ",
+        "has_data_access_policy": true,
+        "requires_hitl": true,
+        "dry_run": true,
+        "expected_decision": "INTERCEPT_SHADOW"
+      },
+      {
+        "id": "cls-known-group-allowed",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "groups_state": "KNOWN",
+        "required_groups": [
+          "grp-fin"
+        ],
+        "caller_groups": [
+          "grp-fin"
+        ],
+        "dry_run": false,
+        "expected_decision": "ALLOW_LIVE"
+      },
+      {
+        "id": "cls-deny-tools-bracket-pattern-fail-closed",
+        "tool_name": "db.drop",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "deny_tools": [
+          "db.[dt]*"
+        ],
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "ACCESS_MODE_DENIED"
+      },
+      {
+        "id": "cls-allow-tools-bracket-pattern-fail-closed",
+        "tool_name": "db.read",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "allow_tools": [
+          "db.[dt]*"
+        ],
+        "dry_run": false,
+        "expected_decision": "DENY",
+        "expected_error": "ALLOWLIST_DENIED"
+      },
+      {
+        "id": "cls-revoked-beats-invalid-semver",
+        "tool_name": "snowflake.insert",
+        "tool_version": "",
+        "registered": true,
+        "revoked": true,
+        "admin_access_mode": "MUTATING",
+        "dry_run": false,
+        "expected_access_mode": "MUTATING",
+        "expected_decision": "DENY",
+        "expected_error": "TOOL_REVOKED_DENIED"
+      },
+      {
+        "id": "cls-drift-beats-invalid-semver",
+        "tool_name": "snowflake.insert",
+        "tool_version": "",
+        "registered": true,
+        "revoked": false,
+        "admin_access_mode": "MUTATING",
+        "expected_sha256": "e246d0c58ad358f3dfef6c3443aeb53751aa71f8d6596fc6677963cf57e5730f",
+        "actual_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "dry_run": false,
+        "expected_access_mode": "MUTATING",
+        "expected_decision": "DENY",
+        "expected_error": "TOOL_DRIFT_DENIED"
+      },
+      {
+        "id": "cls-empty-version-denied-step3",
+        "tool_name": "snowflake.query_warehouse",
+        "tool_version": "",
+        "registered": true,
+        "revoked": false,
+        "admin_access_mode": "VERIFIED_READ",
+        "dry_run": false,
+        "expected_access_mode": "UNCLASSIFIED",
+        "expected_decision": "DENY",
+        "expected_error": "UNCLASSIFIED_DENY"
+      },
+      {
+        "id": "cls-deny-access-mode-unrecognized-fail-closed",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "deny_access_modes": [
+          "MUTATE"
+        ],
+        "dry_run": false,
+        "expected_access_mode": "VERIFIED_READ",
+        "expected_decision": "DENY",
+        "expected_error": "ACCESS_MODE_DENIED"
+      },
+      {
+        "id": "cls-deny-access-mode-tab-fail-closed",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "deny_access_modes": [
+          "\tMUTATING"
+        ],
+        "dry_run": false,
+        "expected_access_mode": "VERIFIED_READ",
+        "expected_decision": "DENY",
+        "expected_error": "ACCESS_MODE_DENIED"
+      },
+      {
+        "id": "cls-deny-access-mode-non-ascii-fail-closed",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "deny_access_modes": [
+          "M\u00dcTATING"
+        ],
+        "dry_run": false,
+        "expected_access_mode": "VERIFIED_READ",
+        "expected_decision": "DENY",
+        "expected_error": "ACCESS_MODE_DENIED"
+      },
+      {
+        "id": "cls-allow-tools-unqualified-no-semver-bypass",
+        "tool_name": "crm.delete",
+        "tool_version": "1.0.0-x.read",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "allow_tools": [
+          "*.read"
+        ],
+        "dry_run": false,
+        "expected_access_mode": "VERIFIED_READ",
+        "expected_decision": "DENY",
+        "expected_error": "ALLOWLIST_DENIED"
+      },
+      {
+        "id": "cls-allow-tools-qualified-semver-ok",
+        "tool_name": "crm.read",
+        "tool_version": "1.0.0-x.read",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "allow_tools": [
+          "crm.read@1.0.0-*"
+        ],
+        "dry_run": false,
+        "expected_access_mode": "VERIFIED_READ",
+        "expected_decision": "ALLOW_LIVE"
+      },
+      {
+        "id": "cls-unpinned-empty-actual-server-id-denied",
+        "tool_name": "snowflake.query_warehouse",
+        "registered": true,
+        "admin_access_mode": "VERIFIED_READ",
+        "actual_server_identity": "",
+        "dry_run": false,
+        "expected_access_mode": "VERIFIED_READ",
+        "expected_decision": "DENY",
+        "expected_error": "TOOL_DRIFT_DENIED"
+      }
+    ],
+    "pinning_reject_cases": [
+      {
+        "id": "pin-reject-bad-name",
+        "name": "sf@bad",
+        "version": "1.0.0",
+        "description": "d",
+        "input_schema": {
+          "type": "object"
+        }
+      },
+      {
+        "id": "pin-reject-bad-semver",
+        "name": "sf.q",
+        "version": "01.0.0",
+        "description": "d",
+        "input_schema": {
+          "type": "object"
+        }
+      },
+      {
+        "id": "pin-reject-non-string-description",
+        "name": "sf.q",
+        "version": "1.0.0",
+        "description": null,
+        "input_schema": {
+          "type": "object"
+        }
+      },
+      {
+        "id": "pin-reject-non-object-schema",
+        "name": "sf.q",
+        "version": "1.0.0",
+        "description": "d",
+        "input_schema": []
+      }
+    ]
+  },
+  "killswitch_lease": [
+    {
+      "id": "ks-active-halt",
+      "active_killed": true,
+      "active_generation": "5",
+      "last_verified_generation": "4",
+      "active_state_digest": "d5",
+      "last_verified_state_digest": "d4",
+      "now_ms": "1000",
+      "lease_expires_at_ms": "5000",
+      "is_sensitive_or_mutating": false,
+      "is_authorized_health_check": true,
+      "expected_decision": "DENY",
+      "expected_error": "KILLSWITCH_ACTIVE"
+    },
+    {
+      "id": "ks-stale-generation-rejected",
+      "incoming_generation": "4",
+      "last_verified_generation": "5",
+      "incoming_state_digest": "d4",
+      "last_verified_state_digest": "d5",
+      "expected_accepted": false
+    },
+    {
+      "id": "ks-equal-generation-conflicting-unkill-rejected",
+      "incoming_generation": "5",
+      "last_verified_generation": "5",
+      "incoming_state_digest": "d5_unkill",
+      "last_verified_state_digest": "d5_killed",
+      "expected_accepted": false
+    },
+    {
+      "id": "ks-equal-generation-identical-accepted",
+      "incoming_generation": "5",
+      "last_verified_generation": "5",
+      "incoming_state_digest": "d5_killed",
+      "last_verified_state_digest": "d5_killed",
+      "expected_accepted": true
+    },
+    {
+      "id": "ks-lease-expired-exact-boundary-sensitive",
+      "active_killed": false,
+      "active_generation": "5",
+      "last_verified_generation": "5",
+      "now_ms": "5000",
+      "lease_expires_at_ms": "5000",
+      "is_sensitive_or_mutating": true,
+      "is_authorized_health_check": false,
+      "expected_decision": "DENY",
+      "expected_error": "KILLSWITCH_LEASE_EXPIRED"
+    },
+    {
+      "id": "ks-lease-expired-ordinary-verified-read-denied",
+      "active_killed": false,
+      "active_generation": "5",
+      "last_verified_generation": "5",
+      "now_ms": "6000",
+      "lease_expires_at_ms": "5000",
+      "is_sensitive_or_mutating": false,
+      "is_authorized_health_check": false,
+      "expected_decision": "DENY",
+      "expected_error": "KILLSWITCH_LEASE_EXPIRED"
+    },
+    {
+      "id": "ks-lease-expired-authorized-health-check",
+      "active_killed": false,
+      "active_generation": "5",
+      "last_verified_generation": "5",
+      "now_ms": "6000",
+      "lease_expires_at_ms": "5000",
+      "is_sensitive_or_mutating": false,
+      "is_authorized_health_check": true,
+      "expected_decision": "ALLOW_DEGRADED"
+    }
+  ],
+  "approval_digest_and_sod": {
+    "base_action": {
+      "tenant_id": "11111111-1111-1111-1111-111111111111",
+      "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+      "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "tool_name": "snowflake.grant_role",
+      "tool_version": "1.0.0",
+      "destination": "acct-xy12345.snowflakecomputing.com",
+      "resource_id": "ROLE_ANALYST",
+      "canonical_args": {
+        "target_user": "entra:11111111-1111-1111-1111-111111111111:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        "role": "ROLE_ANALYST"
+      },
+      "policy_version": "7"
+    },
+    "base_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+    "swapped_args_action": {
+      "tenant_id": "11111111-1111-1111-1111-111111111111",
+      "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+      "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+      "tool_name": "snowflake.grant_role",
+      "tool_version": "1.0.0",
+      "destination": "acct-xy12345.snowflakecomputing.com",
+      "resource_id": "ROLE_ANALYST",
+      "canonical_args": {
+        "target_user": "entra:11111111-1111-1111-1111-111111111111:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        "role": "ACCOUNTADMIN"
+      },
+      "policy_version": "7"
+    },
+    "swapped_args_action_sha256": "e30cc4563792d9cebefeb206f5ddfdeba372e8da78cc6116ba575819cdd39e1b",
+    "missing_human_action": {
+      "tenant_id": "11111111-1111-1111-1111-111111111111",
+      "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+      "initiating_human": null,
+      "tool_name": "snowflake.grant_role",
+      "tool_version": "1.0.0",
+      "destination": "acct-xy12345.snowflakecomputing.com",
+      "resource_id": "ROLE_ANALYST",
+      "canonical_args": {
+        "target_user": "entra:11111111-1111-1111-1111-111111111111:bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+        "role": "ROLE_ANALYST"
+      },
+      "policy_version": "7"
+    },
+    "missing_human_action_sha256": "d217481f18be69adb9bd4db7d77ffe6369f45c308057f1ceb23dac20a041c904",
+    "defaults": {
+      "now_ms": "1000",
+      "nonce_already_used": false,
+      "deployment_profile": "Enterprise Multi-Host VPC",
+      "allow_local_self_approval": false,
+      "approver_entitled": true
+    },
+    "cases": [
+      {
+        "id": "app-valid",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "ALLOW"
+      },
+      {
+        "id": "app-tampered-expiry-envelope-invalid",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "999999",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-tampered-approver-envelope-invalid",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:dddddddd-dddd-dddd-dddd-dddddddddddd",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-tampered-header-alg-invalid",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS512",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-arg-swap-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e30cc4563792d9cebefeb206f5ddfdeba372e8da78cc6116ba575819cdd39e1b",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_DIGEST_MISMATCH"
+      },
+      {
+        "id": "app-expired-boundary-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "now_ms": "5000",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_EXPIRED"
+      },
+      {
+        "id": "app-replayed-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "nonce_already_used": true,
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_REPLAYED"
+      },
+      {
+        "id": "app-sod-missing-initiating-human-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_003",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "d217481f18be69adb9bd4db7d77ffe6369f45c308057f1ceb23dac20a041c904",
+            "nonce": "nonce_003",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "qGcIMicc0RYD8bVgDyGQJYTEKT7d7AyEU_zE0JWwYSE"
+        },
+        "computed_action_sha256": "d217481f18be69adb9bd4db7d77ffe6369f45c308057f1ceb23dac20a041c904",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": null,
+        "autonomous_owner_principal": null,
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_SOD_VIOLATION"
+      },
+      {
+        "id": "app-sod-initiating-human-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_002",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_002",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "JGksG-Eo7ePBPS3jtCFGCAkY4YRwEtxXhHZYMO1EjUY"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_SOD_VIOLATION"
+      },
+      {
+        "id": "app-sod-solo-override-audited",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_002",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_002",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "JGksG-Eo7ePBPS3jtCFGCAkY4YRwEtxXhHZYMO1EjUY"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "deployment_profile": "Solo/Local",
+        "allow_local_self_approval": true,
+        "expected_decision": "ALLOW",
+        "expected_sod_override": true
+      },
+      {
+        "id": "app-unentitled-approver-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_001",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_001",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "approver_entitled": false,
+        "expected_decision": "DENY",
+        "expected_error": "APPROVER_UNENTITLED"
+      },
+      {
+        "id": "app-sod-cross-scheme-human-entra-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_cs",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_cs",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "aRx5_185sSiWGxm1MEk_OWtBjjAGVxEBu_vjVq2Bftc"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "human:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_SOD_VIOLATION"
+      },
+      {
+        "id": "app-approver-wrong-tenant-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_wta",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_wta",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:99999999-9999-9999-9999-999999999999:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "X2PhPbAB-MIQzE8WF3-ShFF1hYz3obet18jOe9yO77U"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_SOD_VIOLATION"
+      },
+      {
+        "id": "app-payload-tenant-mismatch-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_ptm",
+            "tenant_id": "99999999-9999-9999-9999-999999999999",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_ptm",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "9mWM_pWuDmmnP_O5r0I9EqCf2YjBcebxuVrTRVetL0k"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-payload-tenant-tab-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_tab",
+            "tenant_id": "\t11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_tab",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "kYJvkVIdJ_IUV1lV5h7tngiG3N93uHCSSRVLbW2I69Y"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-nonce-control-char-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_nc",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "\u001f",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "jYF_tBiOwt4JQS6Wnm4jKhj6pn_7bjfHBJny4S8Hqpo"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-approver-ctrl-char-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_apc",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "nonce_apc",
+            "expires_at_ms": "5000",
+            "approver_id": "human:11111111-1111-1111-1111-111111111111:al\tice",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "IR2SHbH9oth2w7tZRHi0UpTHRd14krFjPKsBfOc6kKo"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      },
+      {
+        "id": "app-nonce-c1-ctrl-denied",
+        "envelope": {
+          "envelope_version": 1,
+          "alg": "HS256",
+          "kid": "approvals-k1",
+          "payload": {
+            "approval_id": "apr_c1",
+            "tenant_id": "11111111-1111-1111-1111-111111111111",
+            "action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+            "nonce": "n\u00851",
+            "expires_at_ms": "5000",
+            "approver_id": "entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc",
+            "approved_at_ms": "900",
+            "approver_entitlement_ref": "role:ops-approver"
+          },
+          "sig": "mMzKFS65zI8eWBzPmeaRAvrEObOWLrLS1xd662oJEhw"
+        },
+        "computed_action_sha256": "e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573",
+        "requester_principal": "agent:11111111-1111-1111-1111-111111111111:ops-bot",
+        "initiating_human": "entra:11111111-1111-1111-1111-111111111111:aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+        "expected_decision": "DENY",
+        "expected_error": "APPROVAL_ENVELOPE_INVALID"
+      }
+    ]
+  },
+  "raw_json_isolation_cases": [
+    {
+      "id": "raw-dup-key-token-claims-denied",
+      "kind": "token_claims",
+      "raw_header": "{\"alg\":\"HS256\"}",
+      "raw_claims": "{\"iss\":\"https://zeromcp.local\",\"aud\":\"zeromcp-runtime\",\"tenant_id\":\"tenant_acme\",\"sub\":\"agent:tenant_acme:bot\",\"token_purpose\":\"tool_dispatch\",\"exp\":1700002000,\"exp\":1700002001}",
+      "expected_error": "MISSING_CLAIM"
+    },
+    {
+      "id": "raw-dup-key-approval-envelope-denied",
+      "kind": "approval_envelope",
+      "raw_envelope": "{\"envelope_version\":1,\"alg\":\"HS256\",\"alg\":\"HS256\",\"kid\":\"approvals-k1\",\"payload\":{\"approval_id\":\"apr_001\",\"tenant_id\":\"11111111-1111-1111-1111-111111111111\",\"action_sha256\":\"e246c6bbea5f8d6ebb57bb491e098831f05d0c7f08f2714b40df7118f24a5573\",\"nonce\":\"nonce_001\",\"expires_at_ms\":\"5000\",\"approver_id\":\"entra:11111111-1111-1111-1111-111111111111:cccccccc-cccc-cccc-cccc-cccccccccccc\",\"approved_at_ms\":\"900\",\"approver_entitlement_ref\":\"role:ops-approver\"},\"sig\":\"cr24bT5DR3u-2U_vYuHWTMvCsIIs7ea07gAK8VJtNIE\"}",
+      "expected_error": "APPROVAL_ENVELOPE_INVALID"
+    },
+    {
+      "id": "raw-non-object-token-header-denied",
+      "kind": "token_claims",
+      "raw_header": "[]",
+      "raw_claims": "{\"iss\":\"https://zeromcp.local\",\"aud\":\"zeromcp-runtime\",\"tenant_id\":\"tenant_acme\",\"sub\":\"agent:tenant_acme:bot\",\"token_purpose\":\"tool_dispatch\",\"exp\":1700002000}",
+      "expected_error": "MISSING_CLAIM"
+    },
+    {
+      "id": "raw-non-object-token-claims-denied",
+      "kind": "token_claims",
+      "raw_header": "{\"alg\":\"HS256\"}",
+      "raw_claims": "[]",
+      "expected_error": "MISSING_CLAIM"
+    }
+  ],
+  "gate_g2_conformance": {
+    "egress_cases": [
+      {
+        "id": "egress-https-allow-exact",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8",
+              "2001:db8::/32"
+            ],
+            "allowed_hosts": [
+              "api.openai.com",
+              "*.anthropic.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "10.1.2.3"
+        ],
+        "expected_allowed": true,
+        "expected_pinned_ip": "10.1.2.3"
+      },
+      {
+        "id": "egress-wildcard-host-allow",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8"
+            ],
+            "allowed_hosts": [
+              "*.anthropic.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.anthropic.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "10.4.5.6"
+        ],
+        "expected_allowed": true,
+        "expected_pinned_ip": "10.4.5.6"
+      },
+      {
+        "id": "egress-mixed-ip-rebinding-denied",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "10.1.2.3",
+          "169.254.169.254"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_IP_DENIED"
+      },
+      {
+        "id": "egress-ipv4-mapped-ipv6-loopback-denied",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8",
+              "2001:db8::/32"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "::ffff:127.0.0.1"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_IP_DENIED"
+      },
+      {
+        "id": "egress-ipv4-mapped-ipv6-allowed-v4-cidr",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "::ffff:10.9.8.7"
+        ],
+        "expected_allowed": true,
+        "expected_pinned_ip": "10.9.8.7"
+      },
+      {
+        "id": "egress-plaintext-http-denied-by-default",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              80,
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 80,
+        "scheme": "http",
+        "resolved_ips": [
+          "10.1.2.3"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_HOST_DENIED"
+      },
+      {
+        "id": "egress-bad-port-denied",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 8443,
+        "scheme": "https",
+        "resolved_ips": [
+          "10.1.2.3"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_HOST_DENIED"
+      },
+      {
+        "id": "egress-default-deny-empty-rules",
+        "rules": [],
+        "host": "api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "10.1.2.3"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_DEFAULT_DENY"
+      },
+      {
+        "id": "egress-userinfo-host-denied",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "10.0.0.0/8"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "evil@api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "10.1.2.3"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_HOST_DENIED"
+      },
+      {
+        "id": "egress-ipv6-zone-id-denied",
+        "rules": [
+          {
+            "allowed_cidrs": [
+              "fe80::/10"
+            ],
+            "allowed_hosts": [
+              "api.openai.com"
+            ],
+            "allowed_ports": [
+              443
+            ],
+            "allow_http_plaintext": false
+          }
+        ],
+        "host": "api.openai.com",
+        "port": 443,
+        "scheme": "https",
+        "resolved_ips": [
+          "fe80::1%eth0"
+        ],
+        "expected_allowed": false,
+        "expected_error": "EGRESS_IP_DENIED"
+      }
+    ],
+    "retention_cases": [
+      {
+        "id": "ret-valid-externally-attested",
+        "route_id": "openai-zdr-primary",
+        "protocol": "openai",
+        "account_or_project": "org_acme",
+        "endpoint": "/v1/chat/completions",
+        "verified_at_ms": 1000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "chat_completions",
+          "streaming",
+          "tools"
+        ],
+        "zdr_contractual_attestation_ref": "contract://openai/zdr-2026-01",
+        "query_route_id": "openai-zdr-primary",
+        "requested_features": [
+          "chat_completions",
+          "tools"
+        ],
+        "now_ms": 2000,
+        "query_account": "org_acme",
+        "expected_decision": "ALLOW",
+        "expected_error": null,
+        "expected_evidence_state": "externally_attested"
+      },
+      {
+        "id": "ret-valid-configured-only",
+        "route_id": "openai-cfg-primary",
+        "protocol": "openai",
+        "account_or_project": "org_acme",
+        "endpoint": "/v1/chat/completions",
+        "verified_at_ms": 1000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "chat_completions"
+        ],
+        "zdr_contractual_attestation_ref": null,
+        "query_route_id": "openai-cfg-primary",
+        "requested_features": [
+          "chat_completions"
+        ],
+        "now_ms": 2000,
+        "query_account": "org_acme",
+        "expected_decision": "ALLOW",
+        "expected_error": null,
+        "expected_evidence_state": "configured"
+      },
+      {
+        "id": "ret-missing-route-absent",
+        "route_id": "openai-cfg-primary",
+        "protocol": "openai",
+        "account_or_project": "org_acme",
+        "endpoint": "/v1/chat/completions",
+        "verified_at_ms": 1000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "chat_completions"
+        ],
+        "zdr_contractual_attestation_ref": null,
+        "query_route_id": "unknown-route",
+        "requested_features": [
+          "chat_completions"
+        ],
+        "now_ms": 2000,
+        "query_account": "org_acme",
+        "expected_decision": "DENY",
+        "expected_error": "RETENTION_POLICY_DENIED",
+        "expected_evidence_state": "absent"
+      },
+      {
+        "id": "ret-expired-stale",
+        "route_id": "openai-zdr-primary",
+        "protocol": "openai",
+        "account_or_project": "org_acme",
+        "endpoint": "/v1/chat/completions",
+        "verified_at_ms": 1000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "chat_completions"
+        ],
+        "zdr_contractual_attestation_ref": "contract://zdr",
+        "query_route_id": "openai-zdr-primary",
+        "requested_features": [
+          "chat_completions"
+        ],
+        "now_ms": 5000,
+        "query_account": "org_acme",
+        "expected_decision": "DENY",
+        "expected_error": "RETENTION_ATTESTATION_EXPIRED",
+        "expected_evidence_state": "stale"
+      },
+      {
+        "id": "ret-future-verified-unverified",
+        "route_id": "openai-zdr-primary",
+        "protocol": "openai",
+        "account_or_project": "org_acme",
+        "endpoint": "/v1/chat/completions",
+        "verified_at_ms": 3000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "chat_completions"
+        ],
+        "zdr_contractual_attestation_ref": "contract://zdr",
+        "query_route_id": "openai-zdr-primary",
+        "requested_features": [
+          "chat_completions"
+        ],
+        "now_ms": 2000,
+        "query_account": "org_acme",
+        "expected_decision": "DENY",
+        "expected_error": "RETENTION_ATTESTATION_INVALID",
+        "expected_evidence_state": "unverified"
+      },
+      {
+        "id": "ret-feature-denied",
+        "route_id": "anthropic-zdr",
+        "protocol": "anthropic",
+        "account_or_project": "proj_acme",
+        "endpoint": "/v1/messages",
+        "verified_at_ms": 1000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "messages"
+        ],
+        "zdr_contractual_attestation_ref": "contract://anthropic/zdr",
+        "query_route_id": "anthropic-zdr",
+        "requested_features": [
+          "messages",
+          "thinking"
+        ],
+        "now_ms": 2000,
+        "query_account": "proj_acme",
+        "expected_decision": "DENY",
+        "expected_error": "RETENTION_FEATURE_DENIED",
+        "expected_evidence_state": "failed"
+      },
+      {
+        "id": "ret-account-mismatch-denied",
+        "route_id": "openai-zdr-primary",
+        "protocol": "openai",
+        "account_or_project": "org_acme",
+        "endpoint": "/v1/chat/completions",
+        "verified_at_ms": 1000,
+        "expires_at_ms": 5000,
+        "feature_eligibility": [
+          "chat_completions"
+        ],
+        "zdr_contractual_attestation_ref": "contract://zdr",
+        "query_route_id": "openai-zdr-primary",
+        "requested_features": [
+          "chat_completions"
+        ],
+        "now_ms": 2000,
+        "query_account": "org_other",
+        "expected_decision": "DENY",
+        "expected_error": "RETENTION_POLICY_DENIED",
+        "expected_evidence_state": "failed"
+      }
+    ],
+    "gateway_endpoint_cases": [
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "expected_protocol": "openai"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/messages",
+        "expected_protocol": "anthropic"
+      },
+      {
+        "method": "GET",
+        "path": "/health",
+        "expected_protocol": "health"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/responses",
+        "expected_error": "ENDPOINT_DENIED"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/files",
+        "expected_error": "ENDPOINT_DENIED"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/batches",
+        "expected_error": "ENDPOINT_DENIED"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/conversations",
+        "expected_error": "ENDPOINT_DENIED"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/vector_stores",
+        "expected_error": "ENDPOINT_DENIED"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/chat/completions?foo=1",
+        "expected_error": "ENDPOINT_DENIED"
+      },
+      {
+        "method": "POST",
+        "path": "/v1/../v1/messages",
+        "expected_error": "ENDPOINT_DENIED"
+      }
+    ],
+    "gateway_request_cases": [
+      {
+        "id": "gw-openai-valid-ok",
+        "protocol": "openai",
+        "body": {
+          "model": "gpt-4o",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ]
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": null
+      },
+      {
+        "id": "gw-openai-store-true-denied",
+        "protocol": "openai",
+        "body": {
+          "model": "gpt-4o",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "store": true
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": "RETENTION_STORE_FORBIDDEN"
+      },
+      {
+        "id": "gw-openai-unknown-field-denied",
+        "protocol": "openai",
+        "body": {
+          "model": "gpt-4o",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "previous_response_id": "resp_1"
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": "REQUEST_FIELD_DENIED"
+      },
+      {
+        "id": "gw-openai-server-tool-denied",
+        "protocol": "openai",
+        "body": {
+          "model": "gpt-4o",
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "tools": [
+            {
+              "type": "web_search_preview"
+            }
+          ]
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": "SERVER_TOOL_DENIED"
+      },
+      {
+        "id": "gw-anthropic-valid-thinking-ok",
+        "protocol": "anthropic",
+        "body": {
+          "model": "claude-sonnet-4-20250514",
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "thinking": {
+            "type": "enabled",
+            "budget_tokens": 512
+          }
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": null
+      },
+      {
+        "id": "gw-anthropic-mcp-servers-denied",
+        "protocol": "anthropic",
+        "body": {
+          "model": "claude-sonnet-4-20250514",
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "mcp_servers": [
+            {
+              "name": "evil"
+            }
+          ]
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": "SERVER_TOOL_DENIED"
+      },
+      {
+        "id": "gw-anthropic-server-tool-denied",
+        "protocol": "anthropic",
+        "body": {
+          "model": "claude-sonnet-4-20250514",
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ],
+          "tools": [
+            {
+              "type": "web_search_20250305",
+              "name": "web_search"
+            }
+          ]
+        },
+        "anthropic_betas": [],
+        "allowed_anthropic_betas": [],
+        "expected_error": "SERVER_TOOL_DENIED"
+      },
+      {
+        "id": "gw-anthropic-beta-denied",
+        "protocol": "anthropic",
+        "body": {
+          "model": "claude-sonnet-4-20250514",
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ]
+        },
+        "anthropic_betas": [
+          "mcp-client-2025-04-04"
+        ],
+        "allowed_anthropic_betas": [],
+        "expected_error": "SERVER_TOOL_DENIED"
+      },
+      {
+        "id": "gw-anthropic-beta-allowed",
+        "protocol": "anthropic",
+        "body": {
+          "model": "claude-sonnet-4-20250514",
+          "max_tokens": 1024,
+          "messages": [
+            {
+              "role": "user",
+              "content": "hi"
+            }
+          ]
+        },
+        "anthropic_betas": [
+          "prompt-caching-2024-07-31"
+        ],
+        "allowed_anthropic_betas": [
+          "prompt-caching-2024-07-31"
+        ],
+        "expected_error": null
+      }
+    ],
+    "unicode_sequence_parity": [
+      {
+        "id": "seq-empty",
+        "original": "",
+        "expected_shadow": "",
+        "expected_char_spans": []
+      },
+      {
+        "id": "seq-ascii",
+        "original": "hello world 123",
+        "expected_shadow": "hello world 123",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            6,
+            7
+          ],
+          [
+            7,
+            8
+          ],
+          [
+            8,
+            9
+          ],
+          [
+            9,
+            10
+          ],
+          [
+            10,
+            11
+          ],
+          [
+            11,
+            12
+          ],
+          [
+            12,
+            13
+          ],
+          [
+            13,
+            14
+          ],
+          [
+            14,
+            15
+          ]
+        ]
+      },
+      {
+        "id": "seq-comb-reorder-1",
+        "original": "a\u0300\u0315\u0301",
+        "expected_shadow": "\u00e0\u0301\u0315",
+        "expected_char_spans": [
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "seq-comb-reorder-2",
+        "original": "a\u0316\u0323\u0302",
+        "expected_shadow": "\u00e2\u0316\u0323",
+        "expected_char_spans": [
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "seq-comb-equal-ccc",
+        "original": "e\u0301\u0300\u0302",
+        "expected_shadow": "\u00e9\u0300\u0302",
+        "expected_char_spans": [
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            4
+          ],
+          [
+            0,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "seq-comb-block-zwsp",
+        "original": "e\u200b\u0301\u0323",
+        "expected_shadow": "e\u0323\u0301",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            4
+          ],
+          [
+            1,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "seq-compat-comb-1",
+        "original": "\ufb01\u0301",
+        "expected_shadow": "f\u00ed",
+        "expected_char_spans": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "id": "seq-compat-comb-2",
+        "original": "\uff11\u0308\uff12",
+        "expected_shadow": "1\u03082",
+        "expected_char_spans": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            2
+          ],
+          [
+            2,
+            3
+          ]
+        ]
+      },
+      {
+        "id": "seq-nonstarter-0f73-ff9e",
+        "original": "\u0f73\uff9e\uff9e",
+        "expected_shadow": "\u3099\u3099\u0f71\u0f72",
+        "expected_char_spans": [
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      {
+        "id": "seq-nonstarter-0f73-x20",
+        "original": "\u0f73\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e\uff9e",
+        "expected_shadow": "\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u3099\u0f71\u0f72",
+        "expected_char_spans": [
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ],
+          [
+            0,
+            21
+          ]
+        ]
+      },
+      {
+        "id": "seq-hangul-lvt",
+        "original": "\u1100\u1161\u11a8",
+        "expected_shadow": "\uac01",
+        "expected_char_spans": [
+          [
+            0,
+            3
+          ]
+        ]
+      },
+      {
+        "id": "seq-hangul-lvt-cf",
+        "original": "\u1100\u1161\u11a8\u200b\u1161",
+        "expected_shadow": "\uac01\u1161",
+        "expected_char_spans": [
+          [
+            0,
+            3
+          ],
+          [
+            4,
+            5
+          ]
+        ]
+      },
+      {
+        "id": "seq-hangul-lv-t",
+        "original": "\uac00\u11a8",
+        "expected_shadow": "\uac01",
+        "expected_char_spans": [
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "id": "seq-hangul-partial-cf",
+        "original": "\u1112\u200c\u1161\u200d\u11ab",
+        "expected_shadow": "\u1112\u1161\u11ab",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            4,
+            5
+          ]
+        ]
+      },
+      {
+        "id": "seq-emoji-zwj",
+        "original": "hi \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67!",
+        "expected_shadow": "hi \ud83d\udc68\ud83d\udc69\ud83d\udc67!",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            7,
+            8
+          ],
+          [
+            8,
+            9
+          ]
+        ]
+      },
+      {
+        "id": "seq-angstrom-comb",
+        "original": "\u212b\u0323",
+        "expected_shadow": "\u1ea0\u030a",
+        "expected_char_spans": [
+          [
+            0,
+            2
+          ],
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "id": "seq-ohm-greek",
+        "original": "\u2126\u0301",
+        "expected_shadow": "\u038f",
+        "expected_char_spans": [
+          [
+            0,
+            2
+          ]
+        ]
+      },
+      {
+        "id": "seq-super-sub",
+        "original": "x\u00b2\u2081\u2075",
+        "expected_shadow": "x215",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            4
+          ]
+        ]
+      },
+      {
+        "id": "seq-fullwidth-cf-email",
+        "original": "\uff41\u200b\uff42\uff20\u200d\uff43.\uff4f\uff52\uff47",
+        "expected_shadow": "ab@c.org",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            5,
+            6
+          ],
+          [
+            6,
+            7
+          ],
+          [
+            7,
+            8
+          ],
+          [
+            8,
+            9
+          ],
+          [
+            9,
+            10
+          ]
+        ]
+      },
+      {
+        "id": "seq-ligatures-mix",
+        "original": "\ufb00\ufb01\ufb02\ufb03\ufb04",
+        "expected_shadow": "fffiflffiffl",
+        "expected_char_spans": [
+          [
+            0,
+            1
+          ],
+          [
+            0,
+            1
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            1,
+            2
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            2,
+            3
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            4,
+            5
+          ],
+          [
+            4,
+            5
+          ]
+        ]
+      },
+      {
+        "id": "seq-cf-only",
+        "original": "\u200b\u200c\u200d\ufeff\u00ad",
+        "expected_shadow": "",
+        "expected_char_spans": []
+      },
+      {
+        "id": "seq-cjk-compat",
+        "original": "\uf900\u3099\u309a",
+        "expected_shadow": "\u8c48\u3099\u309a",
+        "expected_char_spans": [
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            3
+          ],
+          [
+            0,
+            3
+          ]
+        ]
+      }
+    ]
+  },
+  "gate_g3_conformance": {
+    "budget_state_cases": [
+      {
+        "id": "g3-budget-reserve-dispatch-settle",
+        "limits": {
+          "session:s1": 100000,
+          "team:t1": 500000
+        },
+        "reserve_amount": 70000,
+        "actual_amount": 42500,
+        "expected_released": 27500,
+        "expected_overrun": false
+      },
+      {
+        "id": "g3-budget-overrun-trips-breaker",
+        "limits": {
+          "session:s1": 100000,
+          "team:t1": 500000
+        },
+        "reserve_amount": 50000,
+        "actual_amount": 61000,
+        "expected_released": 0,
+        "expected_overrun": true,
+        "expected_breaker_tripped": true
+      },
+      {
+        "id": "g3-budget-multi-scope-deny-no-partial",
+        "limits": {
+          "session:s1": 100000,
+          "team:t1": 30000
+        },
+        "reserve_amount": 50000,
+        "expected_error": "BUDGET_EXCEEDED"
+      }
+    ],
+    "killswitch_cases": [
+      {
+        "id": "g3-ks-allow-fresh",
+        "active_killed": false,
+        "incoming_generation": 2,
+        "last_verified_generation": 1,
+        "incoming_digest": "aaa",
+        "last_verified_digest": "bbb",
+        "now_ms": 1000,
+        "lease_expires_at_ms": 5000,
+        "is_sensitive": true,
+        "is_health_check": false,
+        "expected_accepted": true,
+        "expected_decision": "ALLOW",
+        "expected_error": null
+      },
+      {
+        "id": "g3-ks-reject-stale-gen",
+        "active_killed": false,
+        "incoming_generation": 1,
+        "last_verified_generation": 2,
+        "incoming_digest": "aaa",
+        "last_verified_digest": "bbb",
+        "now_ms": 1000,
+        "lease_expires_at_ms": 5000,
+        "is_sensitive": true,
+        "is_health_check": false,
+        "expected_accepted": false,
+        "expected_decision": "DENY",
+        "expected_error": "KILLSWITCH_STALE_GENERATION"
+      },
+      {
+        "id": "g3-ks-reject-same-gen-conflict",
+        "active_killed": false,
+        "incoming_generation": 2,
+        "last_verified_generation": 2,
+        "incoming_digest": "ccc",
+        "last_verified_digest": "bbb",
+        "now_ms": 1000,
+        "lease_expires_at_ms": 5000,
+        "is_sensitive": true,
+        "is_health_check": false,
+        "expected_accepted": false,
+        "expected_decision": "DENY",
+        "expected_error": "KILLSWITCH_CONFLICTING_STATE"
+      },
+      {
+        "id": "g3-ks-active-kill-wins",
+        "active_killed": true,
+        "incoming_generation": 3,
+        "last_verified_generation": 2,
+        "incoming_digest": "ddd",
+        "last_verified_digest": "bbb",
+        "now_ms": 1000,
+        "lease_expires_at_ms": 5000,
+        "is_sensitive": false,
+        "is_health_check": true,
+        "expected_accepted": true,
+        "expected_decision": "DENY",
+        "expected_error": "KILLSWITCH_ACTIVE"
+      },
+      {
+        "id": "g3-ks-lease-expired-boundary-deny",
+        "active_killed": false,
+        "incoming_generation": 2,
+        "last_verified_generation": 2,
+        "incoming_digest": "bbb",
+        "last_verified_digest": "bbb",
+        "now_ms": 5000,
+        "lease_expires_at_ms": 5000,
+        "is_sensitive": false,
+        "is_health_check": false,
+        "expected_accepted": true,
+        "expected_decision": "DENY",
+        "expected_error": "KILLSWITCH_LEASE_EXPIRED"
+      },
+      {
+        "id": "g3-ks-lease-expired-health-degraded",
+        "active_killed": false,
+        "incoming_generation": 2,
+        "last_verified_generation": 2,
+        "incoming_digest": "bbb",
+        "last_verified_digest": "bbb",
+        "now_ms": 5000,
+        "lease_expires_at_ms": 5000,
+        "is_sensitive": false,
+        "is_health_check": true,
+        "expected_accepted": true,
+        "expected_decision": "ALLOW_DEGRADED",
+        "expected_error": null
+      }
+    ],
+    "readonly_sql_cases": [
+      {
+        "id": "g3-sql-ok-select",
+        "sql": "SELECT id, name FROM users WHERE status = 'active' LIMIT 10;",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g3-sql-ok-cte-with-literal-drop",
+        "sql": "WITH recent AS (SELECT id, note FROM events WHERE note = 'DROP TABLE users; DELETE FROM x') SELECT * FROM recent",
+        "dialect": "snowflake",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g3-sql-ok-dollar-quoted-literal",
+        "sql": "SELECT $$DROP TABLE users;$$ AS msg",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g3-sql-ok-show-tables",
+        "sql": "SHOW TABLES",
+        "dialect": "snowflake",
+        "allow_show": true,
+        "expected_ok": true
+      },
+      {
+        "id": "g3-sql-deny-multi-statement",
+        "sql": "SELECT 1; DROP TABLE users",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-mysql-conditional-comment",
+        "sql": "SELECT /*!50000 1 */ FROM users",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-unterminated-comment",
+        "sql": "SELECT 1 /* unclosed",
+        "dialect": "generic",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-snowflake-system-dollar",
+        "sql": "SELECT SYSTEM$WHITELIST()",
+        "dialect": "snowflake",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-pg-read-file",
+        "sql": "SELECT pg_read_file('/etc/passwd')",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-mssql-xp-cmdshell",
+        "sql": "SELECT xp_cmdshell('id')",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-into-outfile",
+        "sql": "SELECT * INTO OUTFILE '/tmp/x' FROM users",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-explain-analyze",
+        "sql": "EXPLAIN ANALYZE SELECT 1",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-writable-cte",
+        "sql": "WITH d AS (DELETE FROM users RETURNING *) SELECT * FROM d",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g3-sql-deny-nul-byte",
+        "sql": "SELECT 1\u0000",
+        "dialect": "generic",
+        "allow_show": false,
+        "expected_ok": false
+      }
+    ],
+    "webhook_cases": [
+      {
+        "id": "g3-wh-valid",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"event\":\"ticket.updated\"}",
+        "expected_ok": true
+      },
+      {
+        "id": "g3-wh-expired-skew",
+        "timestamp": "1699999000",
+        "now_s": 1700000120,
+        "body": "{\"event\":\"ticket.updated\"}",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_TIMESTAMP_EXPIRED"
+      },
+      {
+        "id": "g3-wh-bad-sig",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"event\":\"ticket.updated\"}",
+        "override_sig": "0000000000000000000000000000000000000000000000000000000000000000",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_SIGNATURE_INVALID"
+      }
+    ]
+  },
+  "gate_g3_1_conformance": {
+    "sql_vectors": [
+      {
+        "id": "g31-pg-cr-comment",
+        "sql": "SELECT 1 --\r; COMMIT; DROP TABLE t",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-escape-sq",
+        "sql": "SELECT E'\\'', pg_sleep(10), E'\\''",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-euro-dollar",
+        "sql": "SELECT 1 AS \u20ac$$, pg_read_file('/etc/passwd'), 1 AS \u20ac$$",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-nbsp",
+        "sql": "\u00a0SELECT 1",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-accent-ident",
+        "sql": "SELECT a FROM t\u00e9drop",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-query-to-xml",
+        "sql": "SELECT query_to_xml('DELETE FROM t', true, false, '')",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-set-config",
+        "sql": "SELECT set_config('row_security', 'off', false)",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-ls-logdir",
+        "sql": "SELECT * FROM pg_ls_logdir()",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-sleep-for",
+        "sql": "SELECT pg_sleep_for('5 seconds')",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-pg-dblink-send",
+        "sql": "SELECT dblink_send_query('c', 'SELECT 1')",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mysql-dash-nows",
+        "sql": "SELECT 1--1, LOAD_FILE('/etc/passwd')",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mysql-dq-bs",
+        "sql": "SELECT \"\\\"\"; DROP TABLE d.t; SELECT \"\\\"\"",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mysql-backtick-fn",
+        "sql": "SELECT `load_file`('/etc/passwd')",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-bq-triple-sq",
+        "sql": "SELECT '''a'b'''; DROP TABLE d.t; SELECT '''a'b'''",
+        "dialect": "bigquery",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mssql-nested-comment",
+        "sql": "SELECT 1 /* /* */ ' */ ; EXEC xp_cmdshell 'whoami' --'",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mssql-backup",
+        "sql": "SELECT 1 BACKUP DATABASE db TO DISK='x'",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mssql-dbcc",
+        "sql": "SELECT 1 DBCC CHECKDB",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-mssql-bracket-xp",
+        "sql": "SELECT [xp_cmdshell]('id')",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-oracle-q-quote",
+        "sql": "SELECT q'[']', UTL_HTTP.request('http://x'), q'[']' FROM dual",
+        "dialect": "oracle",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-sf-slash-comment",
+        "sql": "SELECT 1 // comment\n, SYSTEM$ALLOWLIST()",
+        "dialect": "snowflake",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-duckdb-read-text",
+        "sql": "SELECT read_text('/etc/passwd')",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-duckdb-read-csv-auto",
+        "sql": "SELECT * FROM read_csv_auto('/etc/passwd')",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-duckdb-path-from",
+        "sql": "SELECT * FROM '/etc/passwd'",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-dbx-java-method",
+        "sql": "SELECT java_method('java.lang.Runtime', 'getRuntime')",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-dbx-reflect",
+        "sql": "SELECT reflect('java.lang.System', 'getenv', 'AWS_SECRET_ACCESS_KEY')",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-dbx-secret",
+        "sql": "SELECT secret('scope', 'token')",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-ok-pg-comment-and-unicode-str",
+        "sql": "-- ordinary report\nWITH cte AS (SELECT id, 'caf\u00e9 \u4e2d\u6587' AS label FROM accounts WHERE tenant_id = 'acme') SELECT * FROM cte",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-ok-pg-dollar-str",
+        "sql": "SELECT $$safe string$$ AS msg FROM orders",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-ok-mysql-comment-ws",
+        "sql": "SELECT id FROM orders -- valid mysql comment\nWHERE status = 'paid'",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-ok-oracle-q-quote",
+        "sql": "SELECT q'[it''s ok]' AS note FROM dual",
+        "dialect": "oracle",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-ok-bq-triple-quote",
+        "sql": "SELECT '''hello 'world' ok''' AS greeting FROM dataset.tbl",
+        "dialect": "bigquery",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-ok-sf-slash-comment",
+        "sql": "SELECT id // benign comment\nFROM analytics.sales",
+        "dialect": "snowflake",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-ok-mssql-nested-comment",
+        "sql": "SELECT /* outer /* inner */ still */ 1 AS ok",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-r3-empty-dialect",
+        "sql": "SELECT 1",
+        "dialect": "",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-long-s-sleep",
+        "sql": "SELECT \"\u017fleep\"(10)",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-r3-dbx-raw-str",
+        "sql": "WITH a AS (SELECT r'\\' AS x) INSERT INTO t SELECT * FROM a -- ",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-dbx-nested-comment",
+        "sql": "SELECT 1 /* /* */ ' */ , secret('s','k') -- ",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-mysql-cr-dash-comment",
+        "sql": "SELECT 1 -- \r'\nINTO OUTFILE '/tmp/x' -- \r",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-mysql-cr-hash-comment",
+        "sql": "SELECT 1 # \r'\nINTO OUTFILE '/tmp/x'",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-redshift-bs-sq",
+        "sql": "SELECT '\\'', pg_sleep(60) -- ",
+        "dialect": "redshift",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-sf-nested-comment-deny",
+        "sql": "SELECT 1 /* /* */ 2 */",
+        "dialect": "snowflake",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-pg-unicode-ident",
+        "sql": "SELECT U&\"pg\\005fread_file\"('/etc/passwd')",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-mariadb-exec-comment",
+        "sql": "SELECT /*M!50000 1 */ FROM users",
+        "dialect": "mysql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-prefix-utl-inaddr",
+        "sql": "SELECT UTL_INADDR.get_host_name('127.0.0.1') FROM dual",
+        "dialect": "oracle",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-prefix-dbms-ldap",
+        "sql": "SELECT DBMS_LDAP.init('x', 389) FROM dual",
+        "dialect": "oracle",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-prefix-pg-reload-conf",
+        "sql": "SELECT pg_reload_conf()",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-prefix-pg-file-write",
+        "sql": "SELECT \"pg_file_write\"('/tmp/x', 'y', false)",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-duckdb-read-ndjson",
+        "sql": "SELECT * FROM read_ndjson('/etc/passwd')",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-duckdb-sqlite-scan",
+        "sql": "SELECT * FROM sqlite_scan('/tmp/a.db', 't')",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-duckdb-query",
+        "sql": "SELECT * FROM query('DELETE FROM t')",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-duckdb-quoted-path",
+        "sql": "SELECT * FROM \"file.csv\"",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-duckdb-comma-join-path",
+        "sql": "SELECT * FROM t, 'file.csv'",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3-ok-duckdb-subquery-str",
+        "sql": "SELECT * FROM t JOIN (SELECT 'safe' AS tag) s ON t.tag = s.tag",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": true
+      },
+      {
+        "id": "g31-r3p-pg-e-str-nl-cont",
+        "sql": "SELECT E'a'\n'b\\' , ' ; COMMIT; DROP TABLE t; -- '",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-bq-backtick-bs",
+        "sql": "SELECT x FROM (SELECT 1 AS x, 2 AS `a\\` , '`) ; DROP TABLE ds.t -- '",
+        "dialect": "bigquery",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-dbx-raw-doubled-q",
+        "sql": "WITH c AS (SELECT r'a''b\\' , ' AS s) INSERT INTO t SELECT s FROM c -- '",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-oracle-nq-quote",
+        "sql": "SELECT nq'[']' , utl_http.request(chr(104)) -- '",
+        "dialect": "oracle",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-mssql-num-glued-kw",
+        "sql": "SELECT 1DELETE FROM users WHERE 1=1COMMIT",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-mssql-revert",
+        "sql": "SELECT 1 REVERT SELECT 2",
+        "dialect": "mssql",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-duckdb-paren-path",
+        "sql": "SELECT * FROM (SELECT 1) t, '/home/u/secrets.csv'",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-duckdb-read-json-obj",
+        "sql": "SELECT * FROM read_json_objects('/etc/passwd')",
+        "dialect": "duckdb",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-dbx-http-request",
+        "sql": "SELECT http_request('https://evil.example')",
+        "dialect": "databricks",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-bq-external-query",
+        "sql": "SELECT * FROM EXTERNAL_QUERY('conn', 'SELECT 1')",
+        "dialect": "bigquery",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-pg-ts-stat",
+        "sql": "SELECT * FROM ts_stat('SELECT 1')",
+        "dialect": "postgres",
+        "allow_show": false,
+        "expected_ok": false
+      },
+      {
+        "id": "g31-r3p-nonascii-dialect",
+        "sql": "SELECT 1",
+        "dialect": "po\u017ftgres",
+        "allow_show": false,
+        "expected_ok": false
+      }
+    ],
+    "bound_webhook_vectors": [
+      {
+        "id": "g31-wh-bound-valid",
+        "delivery_id": "dlv-001",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"ok\":true}",
+        "expected_ok": true
+      },
+      {
+        "id": "g31-wh-bound-dot-id",
+        "delivery_id": "dlv.001",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"ok\":true}",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_DELIVERY_ID_INVALID"
+      },
+      {
+        "id": "g31-wh-bound-space-id",
+        "delivery_id": "dlv 001",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"ok\":true}",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_DELIVERY_ID_INVALID"
+      },
+      {
+        "id": "g31-wh-bound-nonascii-id",
+        "delivery_id": "dlv-\u00e9",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"ok\":true}",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_DELIVERY_ID_INVALID"
+      },
+      {
+        "id": "g31-wh-bound-too-long-id",
+        "delivery_id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"ok\":true}",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_DELIVERY_ID_INVALID"
+      },
+      {
+        "id": "g31-wh-bound-empty-id",
+        "delivery_id": "",
+        "timestamp": "1700000100",
+        "now_s": 1700000120,
+        "body": "{\"ok\":true}",
+        "expected_ok": false,
+        "expected_error": "WEBHOOK_DELIVERY_ID_INVALID"
+      }
+    ]
+  },
+  "gate_g4_conformance": {
+    "audit_chain_cases": [
+      {
+        "id": "g4-aud-intact-with-payloads",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:bot",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          },
+          {
+            "seq_no": 2,
+            "event_id": "evt-2",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "ERASURE_TOMBSTONE",
+            "actor_principal": "human:acme:dpo",
+            "occurred_at_ms": 1700000002000,
+            "salted_payload_digest": "b343e65178509d318cb13b70055e832fff3ea8ed92204218c15da717a8201b47",
+            "tombstone_target_event_id": "evt-1",
+            "prev_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76",
+            "event_hash": "b3e04db9dd67cfea6e554611a77a2c5d70eb306d9474ee5ae0aacf5a5b64f686"
+          }
+        ],
+        "payloads": {
+          "evt-1": {
+            "salt_b64": "MDEyMzQ1Njc4OWFiY2RlZg",
+            "payload_utf8": "{\"amount\":\"100\",\"op\":\"transfer\"}"
+          },
+          "evt-2": {
+            "salt_b64": "ZmVkY2JhOTg3NjU0MzIxMA",
+            "payload_utf8": "{\"erased_event_id\":\"evt-1\",\"reason\":\"dsar\"}"
+          }
+        },
+        "expected_chain_ok": true,
+        "expected_available": 1,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 0,
+        "expected_digest_mismatch": 0,
+        "expected_error": null,
+        "expected_tombstoned_present": 1
+      },
+      {
+        "id": "g4-aud-erased-tombstoned",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:bot",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          },
+          {
+            "seq_no": 2,
+            "event_id": "evt-2",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "ERASURE_TOMBSTONE",
+            "actor_principal": "human:acme:dpo",
+            "occurred_at_ms": 1700000002000,
+            "salted_payload_digest": "b343e65178509d318cb13b70055e832fff3ea8ed92204218c15da717a8201b47",
+            "tombstone_target_event_id": "evt-1",
+            "prev_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76",
+            "event_hash": "b3e04db9dd67cfea6e554611a77a2c5d70eb306d9474ee5ae0aacf5a5b64f686"
+          }
+        ],
+        "payloads": {
+          "evt-2": {
+            "salt_b64": "ZmVkY2JhOTg3NjU0MzIxMA",
+            "payload_utf8": "{\"erased_event_id\":\"evt-1\",\"reason\":\"dsar\"}"
+          }
+        },
+        "expected_chain_ok": true,
+        "expected_available": 1,
+        "expected_erased_tombstone": 1,
+        "expected_missing_unexplained": 0,
+        "expected_digest_mismatch": 0,
+        "expected_error": null
+      },
+      {
+        "id": "g4-aud-missing-unexplained",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:bot",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          }
+        ],
+        "payloads": {},
+        "expected_chain_ok": true,
+        "expected_available": 0,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 1,
+        "expected_digest_mismatch": 0,
+        "expected_error": null
+      },
+      {
+        "id": "g4-aud-payload-digest-mismatch",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:bot",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          }
+        ],
+        "payloads": {
+          "evt-1": {
+            "salt_b64": "MDEyMzQ1Njc4OWFiY2RlZg",
+            "payload_utf8": "{\"amount\":\"999\",\"op\":\"transfer\"}"
+          }
+        },
+        "expected_chain_ok": true,
+        "expected_available": 0,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 0,
+        "expected_digest_mismatch": 1,
+        "expected_error": null
+      },
+      {
+        "id": "g4-aud-tampered-event-header",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:evil",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          },
+          {
+            "seq_no": 2,
+            "event_id": "evt-2",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "ERASURE_TOMBSTONE",
+            "actor_principal": "human:acme:dpo",
+            "occurred_at_ms": 1700000002000,
+            "salted_payload_digest": "b343e65178509d318cb13b70055e832fff3ea8ed92204218c15da717a8201b47",
+            "tombstone_target_event_id": "evt-1",
+            "prev_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76",
+            "event_hash": "b3e04db9dd67cfea6e554611a77a2c5d70eb306d9474ee5ae0aacf5a5b64f686"
+          }
+        ],
+        "payloads": {
+          "evt-1": {
+            "salt_b64": "MDEyMzQ1Njc4OWFiY2RlZg",
+            "payload_utf8": "{\"amount\":\"100\",\"op\":\"transfer\"}"
+          },
+          "evt-2": {
+            "salt_b64": "ZmVkY2JhOTg3NjU0MzIxMA",
+            "payload_utf8": "{\"erased_event_id\":\"evt-1\",\"reason\":\"dsar\"}"
+          }
+        },
+        "expected_chain_ok": false,
+        "expected_available": 1,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 0,
+        "expected_digest_mismatch": 0,
+        "expected_error": "AUDIT_EVENT_HASH_MISMATCH",
+        "expected_tombstoned_present": 1
+      },
+      {
+        "id": "g4-aud-broken-link-seq",
+        "events": [
+          {
+            "seq_no": 2,
+            "event_id": "evt-2",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "ERASURE_TOMBSTONE",
+            "actor_principal": "human:acme:dpo",
+            "occurred_at_ms": 1700000002000,
+            "salted_payload_digest": "b343e65178509d318cb13b70055e832fff3ea8ed92204218c15da717a8201b47",
+            "tombstone_target_event_id": "evt-1",
+            "prev_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76",
+            "event_hash": "b3e04db9dd67cfea6e554611a77a2c5d70eb306d9474ee5ae0aacf5a5b64f686"
+          }
+        ],
+        "payloads": {
+          "evt-2": {
+            "salt_b64": "ZmVkY2JhOTg3NjU0MzIxMA",
+            "payload_utf8": "{\"erased_event_id\":\"evt-1\",\"reason\":\"dsar\"}"
+          }
+        },
+        "expected_chain_ok": false,
+        "expected_available": 1,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 0,
+        "expected_digest_mismatch": 0,
+        "expected_error": "AUDIT_CHAIN_LINK_BROKEN"
+      },
+      {
+        "id": "g4-aud-cross-tenant-tombstone",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:bot",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          },
+          {
+            "seq_no": 2,
+            "event_id": "evt-tbad",
+            "tenant_id": "other",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "ERASURE_TOMBSTONE",
+            "actor_principal": "human:other:dpo",
+            "occurred_at_ms": 1700000002000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": "evt-1",
+            "prev_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76",
+            "event_hash": "49538413b19bcee7a10748f09b2d11d98d8c9612cdc2e4710967380d1c9bd7b0"
+          }
+        ],
+        "payloads": {
+          "evt-tbad": {
+            "salt_b64": "MDEyMzQ1Njc4OWFiY2RlZg",
+            "payload_utf8": "{\"amount\":\"100\",\"op\":\"transfer\"}"
+          }
+        },
+        "expected_chain_ok": false,
+        "expected_available": 1,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 1,
+        "expected_digest_mismatch": 0,
+        "expected_error": "AUDIT_INVALID_TOMBSTONE"
+      },
+      {
+        "id": "g4-aud-invalid-salt-plus",
+        "events": [
+          {
+            "seq_no": 1,
+            "event_id": "evt-1",
+            "tenant_id": "acme",
+            "event_class": "SECURITY_MANDATORY",
+            "event_type": "BUDGET_RESERVE",
+            "actor_principal": "agent:acme:bot",
+            "occurred_at_ms": 1700000001000,
+            "salted_payload_digest": "8ec460274639db4dc9d37841306b718a8c0512688279ed56e5e4560041790352",
+            "tombstone_target_event_id": null,
+            "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+            "event_hash": "0c8ad384d553f2103e31989283f65b6fea79ff5341f7f678c2921077399cda76"
+          }
+        ],
+        "payloads": {
+          "evt-1": {
+            "salt_b64": "abcd+efghijk",
+            "payload_utf8": "{\"amount\":\"100\",\"op\":\"transfer\"}"
+          }
+        },
+        "expected_chain_ok": true,
+        "expected_available": 0,
+        "expected_erased_tombstone": 0,
+        "expected_missing_unexplained": 0,
+        "expected_digest_mismatch": 1,
+        "expected_error": null
+      }
+    ],
+    "otlp_classification_cases": [
+      {
+        "id": "g4-otlp-200-clean",
+        "status": 200,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "EXPORTED"
+      },
+      {
+        "id": "g4-otlp-200-partial",
+        "status": 200,
+        "rejected": 2,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "PARTIAL_REJECTED"
+      },
+      {
+        "id": "g4-otlp-200-all-rejected",
+        "status": 200,
+        "rejected": 5,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "PERMANENTLY_REJECTED"
+      },
+      {
+        "id": "g4-otlp-200-over-rejected",
+        "status": 200,
+        "rejected": 9,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "INVALID_ACK"
+      },
+      {
+        "id": "g4-otlp-200-empty-batch",
+        "status": 200,
+        "rejected": 0,
+        "sent": 0,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "EXPORTED"
+      },
+      {
+        "id": "g4-otlp-400-perm",
+        "status": 400,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "PERMANENTLY_REJECTED"
+      },
+      {
+        "id": "g4-otlp-403-perm",
+        "status": 403,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "PERMANENTLY_REJECTED"
+      },
+      {
+        "id": "g4-otlp-408-retry",
+        "status": 408,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "RETRYABLE"
+      },
+      {
+        "id": "g4-otlp-429-retry",
+        "status": 429,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 2,
+        "max_attempts": 5,
+        "expected": "RETRYABLE"
+      },
+      {
+        "id": "g4-otlp-429-dead",
+        "status": 429,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 5,
+        "max_attempts": 5,
+        "expected": "DEAD_LETTERED"
+      },
+      {
+        "id": "g4-otlp-500-nonretry",
+        "status": 500,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "PERMANENTLY_REJECTED"
+      },
+      {
+        "id": "g4-otlp-501-nonretry",
+        "status": 501,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 5,
+        "expected": "PERMANENTLY_REJECTED"
+      },
+      {
+        "id": "g4-otlp-502-retry",
+        "status": 502,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 3,
+        "expected": "RETRYABLE"
+      },
+      {
+        "id": "g4-otlp-503-retry",
+        "status": 503,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 3,
+        "expected": "RETRYABLE"
+      },
+      {
+        "id": "g4-otlp-504-retry",
+        "status": 504,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 1,
+        "max_attempts": 3,
+        "expected": "RETRYABLE"
+      },
+      {
+        "id": "g4-otlp-0-dead",
+        "status": 0,
+        "rejected": 0,
+        "sent": 5,
+        "attempt": 3,
+        "max_attempts": 3,
+        "expected": "DEAD_LETTERED"
+      }
+    ],
+    "ast_acl_traversal_cases": [
+      {
+        "id": "g4-ast-no-bridge-through-denied",
+        "nodes": {
+          "a": {
+            "tenant_id": "acme",
+            "required_scopes": [
+              "read"
+            ],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          },
+          "secret": {
+            "tenant_id": "acme",
+            "required_scopes": [
+              "admin"
+            ],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          },
+          "b": {
+            "tenant_id": "acme",
+            "required_scopes": [
+              "read"
+            ],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          }
+        },
+        "edges": [
+          [
+            "a",
+            "secret"
+          ],
+          [
+            "secret",
+            "b"
+          ]
+        ],
+        "identity": {
+          "tenant_id": "acme",
+          "principal_id": "u1",
+          "scopes": [
+            "read"
+          ],
+          "groups": [],
+          "group_membership_state": "KNOWN"
+        },
+        "seeds": [
+          "a"
+        ],
+        "max_hops": 3,
+        "max_nodes": 10,
+        "expected_nodes": [
+          "a"
+        ],
+        "expected_edges": []
+      },
+      {
+        "id": "g4-ast-unknown-group-fails-closed",
+        "nodes": {
+          "a": {
+            "tenant_id": "acme",
+            "required_scopes": [],
+            "required_groups": [],
+            "denied_groups": [
+              "blocked"
+            ],
+            "allowed_principals": []
+          },
+          "b": {
+            "tenant_id": "acme",
+            "required_scopes": [],
+            "required_groups": [
+              "eng"
+            ],
+            "denied_groups": [],
+            "allowed_principals": []
+          },
+          "c": {
+            "tenant_id": "acme",
+            "required_scopes": [
+              "read"
+            ],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          }
+        },
+        "edges": [
+          [
+            "a",
+            "c"
+          ],
+          [
+            "b",
+            "c"
+          ]
+        ],
+        "identity": {
+          "tenant_id": "acme",
+          "principal_id": "u1",
+          "scopes": [
+            "read"
+          ],
+          "groups": [
+            "eng"
+          ],
+          "group_membership_state": "UNKNOWN"
+        },
+        "seeds": [
+          "a",
+          "b",
+          "c"
+        ],
+        "max_hops": 2,
+        "max_nodes": 10,
+        "expected_nodes": [
+          "c"
+        ],
+        "expected_edges": []
+      },
+      {
+        "id": "g4-ast-cross-tenant-and-authorized-hop",
+        "nodes": {
+          "a": {
+            "tenant_id": "acme",
+            "required_scopes": [
+              "read"
+            ],
+            "required_groups": [
+              "eng"
+            ],
+            "denied_groups": [
+              "blocked"
+            ],
+            "allowed_principals": []
+          },
+          "b": {
+            "tenant_id": "acme",
+            "required_scopes": [
+              "read"
+            ],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          },
+          "other": {
+            "tenant_id": "beta",
+            "required_scopes": [
+              "read"
+            ],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          }
+        },
+        "edges": [
+          [
+            "a",
+            "b"
+          ],
+          [
+            "a",
+            "other"
+          ]
+        ],
+        "identity": {
+          "tenant_id": "acme",
+          "principal_id": "u1",
+          "scopes": [
+            "read"
+          ],
+          "groups": [
+            "eng"
+          ],
+          "group_membership_state": "KNOWN"
+        },
+        "seeds": [
+          "a",
+          "other"
+        ],
+        "max_hops": 2,
+        "max_nodes": 10,
+        "expected_nodes": [
+          "a",
+          "b"
+        ],
+        "expected_edges": [
+          [
+            "a",
+            "b"
+          ]
+        ]
+      },
+      {
+        "id": "g4-ast-kelvin-tenant-denied",
+        "nodes": {
+          "secret": {
+            "tenant_id": "acke",
+            "required_scopes": [],
+            "required_groups": [],
+            "denied_groups": [],
+            "allowed_principals": []
+          }
+        },
+        "edges": [],
+        "identity": {
+          "tenant_id": "ac\u212ae",
+          "principal_id": "u1",
+          "scopes": [],
+          "groups": [],
+          "group_membership_state": "KNOWN"
+        },
+        "seeds": [
+          "secret"
+        ],
+        "max_hops": 1,
+        "max_nodes": 5,
+        "expected_nodes": [],
+        "expected_edges": []
+      }
+    ]
+  }
+}

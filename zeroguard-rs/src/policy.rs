@@ -1232,25 +1232,44 @@ impl ZeroGuardEngine {
         }
 
         let segments = extract_shell_segments(command);
-        if segments.iter().any(|s| s.program == "__ZEROGUARD_DEPTH_LIMIT__") {
-            let depth_rule = PolicyRule::from_json_value(
+        if let Some(bad_seg) = segments
+            .iter()
+            .find(|s| s.program == "__ZEROGUARD_DEPTH_LIMIT__" || s.program == "__ZEROGUARD_UNPARSEABLE_ENV_S__")
+        {
+            let is_env_s = bad_seg.program == "__ZEROGUARD_UNPARSEABLE_ENV_S__";
+            let (rid, pat, say, fix) = if is_env_s {
+                (
+                    "zeroguard-unparseable-env-s",
+                    "__ZEROGUARD_UNPARSEABLE_ENV_S__",
+                    "Unparseable or empty `env -S`/`--split-string` payload (fail-closed).",
+                    "Pass a valid quoted command string to env -S.",
+                )
+            } else {
+                (
+                    "zeroguard-depth-limit",
+                    "__ZEROGUARD_DEPTH_LIMIT__",
+                    "Shell command nesting depth limit (>8) exceeded (fail-closed).",
+                    "Simplify nested shell wrappers.",
+                )
+            };
+            let fail_rule = PolicyRule::from_json_value(
                 &serde_json::json!({
-                    "id": "zeroguard-depth-limit",
+                    "id": rid,
                     "when": "run",
                     "level": "enforce",
-                    "deny": ["__ZEROGUARD_DEPTH_LIMIT__"],
-                    "say": "Shell command nesting depth limit (>8) exceeded (fail-closed).",
-                    "fix": "Simplify nested shell wrappers."
+                    "deny": [pat],
+                    "say": say,
+                    "fix": fix
                 }),
                 None,
             )
-            .expect("valid depth limit rule");
+            .expect("valid fail-closed rule");
             return self.finalize(
                 started,
                 sid,
                 "run",
                 command,
-                vec![(depth_rule, "__ZEROGUARD_DEPTH_LIMIT__".into(), String::new())],
+                vec![(fail_rule, pat.into(), String::new())],
                 None,
             );
         }

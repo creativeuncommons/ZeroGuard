@@ -1058,6 +1058,62 @@ bad: git push personal main
             self.assertEqual(r_llm.returncode, 2)
             self.assertEqual(json.loads(r_llm.stdout.decode("utf-8"))["decision"], "deny")
 
+    def test_env_split_string_never_bypasses_run_rules(self):
+        from zeroguard import extract_shell_segments, PolicyRule, RuleTrigger, ZeroGuardEngine
+        rules = [
+            PolicyRule(
+                rule_id="no-force-push",
+                trigger=RuleTrigger.RUN,
+                deny=["git push --force *", "git push -f *"],
+                say="blocked",
+            ),
+            PolicyRule(
+                rule_id="no-rm-root",
+                trigger=RuleTrigger.RUN,
+                deny=["rm -rf /"],
+                say="blocked",
+            ),
+        ]
+        eng = ZeroGuardEngine(rules)
+        for cmd in [
+            'env -S "git push --force origin main"',
+            'env --split-string "git push -f origin main"',
+            'env --split-string="rm -rf /"',
+            'env -S "FOO=1 git push -f origin main"',
+            'env -S "git push" --force origin main',
+            'env -S "\'unclosed"',
+            'env -S ""',
+            'env -S',
+        ]:
+            segs = extract_shell_segments(cmd)
+            self.assertTrue(len(segs) > 0, f"empty segments for {cmd}")
+            verdict = eng.evaluate_command(cmd)
+            self.assertEqual(verdict.decision.value, "deny", f"expected deny for {cmd}, got {verdict}")
+
+        # Rust parity if binary built
+        if RUST_BIN.exists():
+            pfile = self.tmpdir / "env_s_policy.json"
+            pfile.write_text(json.dumps({
+                "version": 1,
+                "rules": [
+                    {"id": "no-force-push", "when": "run", "level": "enforce", "deny": ["git push --force *", "git push -f *"], "say": "blocked"},
+                    {"id": "no-rm-root", "when": "run", "level": "enforce", "deny": ["rm -rf /"], "say": "blocked"},
+                ],
+            }), encoding="utf-8")
+            for cmd in [
+                'env -S "git push --force origin main"',
+                'env --split-string="rm -rf /"',
+                'env -S "FOO=1 git push -f origin main"',
+                'env -S "\'unclosed"',
+                'env -S ""',
+                'env -S',
+            ]:
+                res = subprocess.run(
+                    [str(RUST_BIN), "try", "--policy", str(pfile), cmd],
+                    capture_output=True, text=True, check=False,
+                )
+                self.assertNotEqual(res.returncode, 0, f"Rust allowed bypass {cmd}: {res.stdout} {res.stderr}")
+
 
 if __name__ == "__main__":
     unittest.main()

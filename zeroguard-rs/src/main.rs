@@ -21,6 +21,8 @@ fn main() {
         "setup" => {
             let mut harness = String::new();
             let mut dir = PathBuf::from(".");
+            let mut binary_override: Option<PathBuf> = None;
+            let mut policy_override: Option<PathBuf> = None;
             let mut dry_run = false;
             let mut force = false;
             let mut as_json = false;
@@ -33,6 +35,14 @@ fn main() {
                     }
                     "--dir" | "--target-dir" if i + 1 < args.len() => {
                         dir = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--binary" if i + 1 < args.len() => {
+                        binary_override = Some(PathBuf::from(&args[i + 1]));
+                        i += 2;
+                    }
+                    "--policy" if i + 1 < args.len() => {
+                        policy_override = Some(PathBuf::from(&args[i + 1]));
                         i += 2;
                     }
                     "--dry-run" => {
@@ -51,13 +61,13 @@ fn main() {
                 }
             }
             if !matches!(harness.as_str(), "antigravity" | "claude" | "codex" | "hermes" | "cursor") {
-                eprintln!("usage: zeroguard setup --harness antigravity|claude|codex|hermes|cursor [--dir PATH] [--dry-run] [--force] [--json]");
+                eprintln!("usage: zeroguard setup --harness antigravity|claude|codex|hermes|cursor [--dir PATH] [--binary PATH] [--policy PATH] [--dry-run] [--force] [--json]");
                 process::exit(2);
             }
-            let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("zeroguard"));
+            let exe = binary_override.unwrap_or_else(|| std::env::current_exe().unwrap_or_else(|_| PathBuf::from("zeroguard")));
             let q = if cfg!(windows) { "\"" } else { "'" };
             let root = std::fs::canonicalize(&dir).unwrap_or(dir);
-            let policy_path = root.join(".zeroguard").join("policy.json");
+            let policy_path = policy_override.unwrap_or_else(|| root.join(".zeroguard").join("policy.json"));
             let inv = format!("{q}{}{q}", exe.display());
             let pol = format!("{q}{}{q}", policy_path.display());
             let starter_policy = json!({
@@ -78,6 +88,7 @@ fn main() {
                                 {"matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content", "hooks": [{"type": "command", "command": format!("{inv} hook PreToolUse --harness antigravity --policy {pol}"), "timeout": 5}]}
                             ],
                             "PostToolUse": [{"matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content", "hooks": [{"type": "command", "command": format!("{inv} hook PostToolUse --harness antigravity --policy {pol}"), "timeout": 5}]}],
+                            "PostInvocation": [{"hooks": [{"type": "command", "command": format!("{inv} hook PostInvocation --harness antigravity --policy {pol}"), "timeout": 5}]}],
                             "Stop": [{"hooks": [{"type": "command", "command": format!("{inv} hook Stop --harness antigravity --policy {pol}"), "timeout": 5}]}]
                         }
                     });
@@ -140,6 +151,9 @@ fn main() {
                     if rel.ends_with(".sh") {
                         use std::os::unix::fs::PermissionsExt;
                         let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700));
+                    } else if rel == ".zeroguard/policy.json" {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o600));
                     }
                 }
                 results.push(json!({"path": dest.display().to_string(), "rel_path": rel, "action": action}));

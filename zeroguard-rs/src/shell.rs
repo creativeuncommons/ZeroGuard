@@ -41,6 +41,9 @@ fn program_takes_flag_arg(program: &str, flag: &str) -> bool {
             flag,
             "-C" | "-c" | "-m" | "-F" | "--message" | "--file" | "-S" | "--gpg-sign" | "--git-dir" | "--work-tree"
         ),
+        "sudo" => matches!(flag, "-u" | "-g" | "-C" | "-D" | "-p" | "-h"),
+        "timeout" => matches!(flag, "-s" | "-k" | "--signal" | "--kill-after"),
+        "xargs" => matches!(flag, "-I" | "-n" | "-L" | "-P" | "-d" | "-a" | "-E"),
         "env" => matches!(flag, "-u" | "--unset" | "-C" | "--chdir"),
         "nice" => flag == "-n",
         _ => false,
@@ -337,15 +340,90 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
             if PREFIX_MODIFIERS.contains(&base.as_str()) {
                 idx += 1;
                 if base == "env" {
+                    let mut env_s_expanded = false;
                     while idx < group.len() {
                         let (ref nt, nq) = group[idx];
                         if !nq && (is_env_assign(nt) || matches!(nt.as_str(), "-i" | "-0" | "--")) {
                             idx += 1;
-                        } else if !nq && matches!(nt.as_str(), "-u" | "--unset" | "-C" | "--chdir" | "-S" | "--split-string") && idx + 1 < group.len() {
+                        } else if !nq && matches!(nt.as_str(), "-u" | "--unset" | "-C" | "--chdir") && idx + 1 < group.len() {
                             idx += 2;
+                        } else if matches!(nt.as_str(), "-S" | "--split-string") || nt.starts_with("--split-string=") {
+                            let (split_val, tail_slice) = if let Some(rest) = nt.strip_prefix("--split-string=") {
+                                (rest.to_string(), &group[idx + 1..])
+                            } else if idx + 1 < group.len() {
+                                (group[idx + 1].0.clone(), &group[idx + 2..])
+                            } else {
+                                (String::new(), &group[group.len()..])
+                            };
+                            let mut s_quote = false;
+                            let mut d_quote = false;
+                            let mut esc = false;
+                            for ch in split_val.chars() {
+                                if esc {
+                                    esc = false;
+                                } else if s_quote {
+                                    if ch == '\'' {
+                                        s_quote = false;
+                                    }
+                                } else if d_quote {
+                                    if ch == '\\' {
+                                        esc = true;
+                                    } else if ch == '"' {
+                                        d_quote = false;
+                                    }
+                                } else if ch == '\\' {
+                                    esc = true;
+                                } else if ch == '\'' {
+                                    s_quote = true;
+                                } else if ch == '"' {
+                                    d_quote = true;
+                                }
+                            }
+                            if split_val.trim().is_empty() || s_quote || d_quote || esc {
+                                segments.push(ShellSegment {
+                                    program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
+                                    raw_program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
+                                    tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
+                                    normalized_tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
+                                    raw_text: split_val.chars().take(200).collect(),
+                                    is_literal_printer: false,
+                                });
+                            } else {
+                                let tail_str = tail_slice
+                                    .iter()
+                                    .map(|(t, q)| {
+                                        if *q {
+                                            format!("'{}'", t.replace('\'', "'\\''"))
+                                        } else {
+                                            t.clone()
+                                        }
+                                    })
+                                    .collect::<Vec<_>>()
+                                    .join(" ");
+                                let combined = format!("{} {}", split_val, tail_str).trim().to_string();
+                                let nested = extract_shell_segments_depth(&combined, depth + 1);
+                                if nested.is_empty() {
+                                    segments.push(ShellSegment {
+                                        program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
+                                        raw_program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
+                                        tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
+                                        normalized_tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
+                                        raw_text: split_val.chars().take(200).collect(),
+                                        is_literal_printer: false,
+                                    });
+                                } else {
+                                    segments.extend(nested);
+                                }
+                            }
+                            env_s_expanded = true;
+                            break;
                         } else {
                             break;
                         }
+                    }
+                    if env_s_expanded {
+                        idx = group.len();
+                        break;
                     }
                 } else if base == "nice" && idx < group.len() && group[idx].0 == "-n" && idx + 1 < group.len() {
                     idx += 2;
@@ -380,7 +458,7 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
                 } else if matches!(base.as_str(), "xargs" | "stdbuf" | "ionice") {
                     while idx < group.len() {
                         let (ref nt, nq) = group[idx];
-                        if !nq && matches!(nt.as_str(), "-I" | "-n" | "-L" | "-P" | "-d" | "-E") && idx + 1 < group.len() {
+                        if !nq && matches!(nt.as_str(), "-I" | "-n" | "-L" | "-P" | "-d" | "-a" | "-E") && idx + 1 < group.len() {
                             idx += 2;
                         } else if !nq && nt.starts_with('-') {
                             idx += 1;

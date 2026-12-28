@@ -139,12 +139,43 @@ def _check_sqlite_wal_safety(*, single_coordinator: bool = False, vendor_backpor
         )
 
 
+def _utf16_sort_key(s: str) -> bytes:
+    """RFC 8785 §3.2.3 UTF-16 code-unit sorting key (big-endian)."""
+    return s.encode("utf-16-be")
+
+
+def _jcs_dumps_stdlib(obj: Any, _depth: int = 0) -> str:
+    """Self-contained pure-stdlib RFC 8785 JSON canonicalizer for killswitch envelopes."""
+    if _depth > 64:
+        raise ValueError("JSON nesting depth exceeds 64")
+    if obj is None:
+        return "null"
+    t = type(obj)
+    if t is bool:
+        return "true" if obj else "false"
+    if t is int:
+        if obj < -(1 << 53) + 1 or obj > (1 << 53) - 1:
+            raise ValueError("Integer outside IEEE 754 safe range")
+        return str(obj)
+    if t is str:
+        # Reject unpaired UTF-16 surrogates
+        obj.encode("utf-8", errors="strict")
+        return json.dumps(obj, ensure_ascii=False)
+    if t is list:
+        return "[" + ",".join(_jcs_dumps_stdlib(v, _depth + 1) for v in obj) + "]"
+    if t is dict:
+        items = []
+        for k in sorted(obj.keys(), key=_utf16_sort_key):
+            if type(k) is not str:
+                raise ValueError("JSON object keys must be strings")
+            k.encode("utf-8", errors="strict")
+            items.append(json.dumps(k, ensure_ascii=False) + ":" + _jcs_dumps_stdlib(obj[k], _depth + 1))
+        return "{" + ",".join(items) + "}"
+    raise ValueError(f"Unsupported type for JCS canonicalization: {t.__name__}")
+
+
 def _canon_dumps(obj: Any) -> str:
-    try:
-        from zeromcp_jcs import jcs_dumps
-    except ImportError:
-        from zeromcp.zeromcp_jcs import jcs_dumps
-    return jcs_dumps(obj)
+    return _jcs_dumps_stdlib(obj)
 
 
 def compute_killswitch_state_digest(

@@ -641,14 +641,73 @@ def extract_shell_segments(command: str, _depth: int = 0) -> List[ShellSegment]:
             if base in PREFIX_MODIFIERS:
                 idx += 1
                 if base == "env":
+                    env_s_expanded = False
                     while idx < len(group):
                         nt, nq = group[idx]
                         if not nq and (ENV_ASSIGN_RE.match(nt) or nt in ("-i", "-0", "--")):
                             idx += 1
-                        elif not nq and nt in ("-u", "--unset", "-C", "--chdir", "-S", "--split-string") and idx + 1 < len(group):
+                        elif not nq and nt in ("-u", "--unset", "-C", "--chdir") and idx + 1 < len(group):
                             idx += 2
+                        elif nt in ("-S", "--split-string") or nt.startswith("--split-string="):
+                            if nt.startswith("--split-string="):
+                                split_val = nt.split("=", 1)[1]
+                                tail_pairs = group[idx + 1:]
+                            elif idx + 1 < len(group):
+                                split_val = group[idx + 1][0]
+                                tail_pairs = group[idx + 2:]
+                            else:
+                                split_val = ""
+                                tail_pairs = []
+                            try:
+                                # Detect unclosed quotes fail-closed before delegating to lexer
+                                _s_quote = False
+                                _d_quote = False
+                                _esc = False
+                                for _ch in split_val:
+                                    if _esc:
+                                        _esc = False
+                                    elif _s_quote:
+                                        if _ch == "'":
+                                            _s_quote = False
+                                    elif _d_quote:
+                                        if _ch == "\\":
+                                            _esc = True
+                                        elif _ch == '"':
+                                            _d_quote = False
+                                    else:
+                                        if _ch == "\\":
+                                            _esc = True
+                                        elif _ch == "'":
+                                            _s_quote = True
+                                        elif _ch == '"':
+                                            _d_quote = True
+                                if not split_val.strip() or _s_quote or _d_quote or _esc:
+                                    raise ValueError("unparseable env -S payload")
+                                tail_str = " ".join(
+                                    f"'{t.replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" if q else t
+                                    for t, q in tail_pairs
+                                )
+                                combined = f"{split_val} {tail_str}".strip()
+                                nested_segs = extract_shell_segments(combined, _depth + 1)
+                                if not nested_segs:
+                                    raise ValueError("empty env -S command")
+                                segments.extend(nested_segs)
+                            except Exception:
+                                segments.append(ShellSegment(
+                                    program="__ZEROGUARD_UNPARSEABLE_ENV_S__",
+                                    raw_program="__ZEROGUARD_UNPARSEABLE_ENV_S__",
+                                    tokens=["__ZEROGUARD_UNPARSEABLE_ENV_S__"],
+                                    normalized_tokens=["__ZEROGUARD_UNPARSEABLE_ENV_S__"],
+                                    raw_text=split_val[:200],
+                                    is_literal_printer=False,
+                                ))
+                            env_s_expanded = True
+                            break
                         else:
                             break
+                    if env_s_expanded:
+                        idx = len(group)
+                        break
                 elif base == "nice" and idx < len(group) and group[idx][0] == "-n" and idx + 1 < len(group):
                     idx += 2
                 elif base == "sudo":
@@ -1592,16 +1651,22 @@ class ZeroGuardEngine:
                 return EvaluationVerdict(decision=PolicyDecision.ALLOW, allowed=True, latency_us=round(lat_us, 2))
 
             segments = extract_shell_segments(command)
-            if any(seg.program == "__ZEROGUARD_DEPTH_LIMIT__" for seg in segments):
+            if any(seg.program in ("__ZEROGUARD_DEPTH_LIMIT__", "__ZEROGUARD_UNPARSEABLE_ENV_S__") for seg in segments):
+                is_env_s = any(seg.program == "__ZEROGUARD_UNPARSEABLE_ENV_S__" for seg in segments)
                 lat_us = (time.perf_counter() - t0) * 1_000_000.0
                 self._total_evaluations += 1
                 self._total_blocked += 1
-                msg = "Shell command nesting depth limit (>8) exceeded (fail-closed)."
-                self._record_audit(sid, "run", command, PolicyDecision.DENY, "zeroguard-depth-limit", 1.0, lat_us)
+                msg = (
+                    "Unparseable or empty `env -S`/`--split-string` payload (fail-closed)."
+                    if is_env_s
+                    else "Shell command nesting depth limit (>8) exceeded (fail-closed)."
+                )
+                rid = "zeroguard-unparseable-env-s" if is_env_s else "zeroguard-depth-limit"
+                self._record_audit(sid, "run", command, PolicyDecision.DENY, rid, 1.0, lat_us)
                 return EvaluationVerdict(
                     decision=PolicyDecision.DENY,
                     allowed=False,
-                    rule_id="zeroguard-depth-limit",
+                    rule_id=rid,
                     reason=msg,
                     risk_score=1.0,
                     latency_us=round(lat_us, 2),
