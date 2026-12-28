@@ -642,12 +642,71 @@ def extract_shell_segments(command: str, _depth: int = 0) -> List[ShellSegment]:
                 idx += 1
                 if base == "env":
                     env_s_expanded = False
+
+                    def _expand_env_split(split_val: str, tail_pairs: List[Tuple[str, bool]]) -> None:
+                        try:
+                            _s_quote = False
+                            _d_quote = False
+                            _esc = False
+                            for _ch in split_val:
+                                if _esc:
+                                    _esc = False
+                                elif _s_quote:
+                                    if _ch == "'":
+                                        _s_quote = False
+                                elif _d_quote:
+                                    if _ch == "\\":
+                                        _esc = True
+                                    elif _ch == '"':
+                                        _d_quote = False
+                                else:
+                                    if _ch == "\\":
+                                        _esc = True
+                                    elif _ch == "'":
+                                        _s_quote = True
+                                    elif _ch == '"':
+                                        _d_quote = True
+                            if not split_val.strip() or _s_quote or _d_quote or _esc:
+                                raise ValueError("unparseable env -S payload")
+                            tail_str = " ".join(
+                                f"'{t.replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" if q else t
+                                for t, q in tail_pairs
+                            )
+                            combined = f"{split_val} {tail_str}".strip()
+                            nested_segs = extract_shell_segments(combined, _depth + 1)
+                            if not nested_segs:
+                                raise ValueError("empty env -S command")
+                            segments.extend(nested_segs)
+                        except Exception:
+                            segments.append(ShellSegment(
+                                program="__ZEROGUARD_UNPARSEABLE_ENV_S__",
+                                raw_program="__ZEROGUARD_UNPARSEABLE_ENV_S__",
+                                tokens=["__ZEROGUARD_UNPARSEABLE_ENV_S__"],
+                                normalized_tokens=["__ZEROGUARD_UNPARSEABLE_ENV_S__"],
+                                raw_text=split_val[:200],
+                                is_literal_printer=False,
+                            ))
+
                     while idx < len(group):
                         nt, nq = group[idx]
-                        if not nq and (ENV_ASSIGN_RE.match(nt) or nt in ("-i", "-0", "--")):
+                        if not nq and ENV_ASSIGN_RE.match(nt):
                             idx += 1
-                        elif not nq and nt in ("-u", "--unset", "-C", "--chdir") and idx + 1 < len(group):
-                            idx += 2
+                        elif not nq and nt == "--":
+                            idx += 1
+                            break
+                        elif not nq and nt in ("-", "-i", "-0", "-v", "--debug", "--ignore-environment", "--null"):
+                            idx += 1
+                        elif not nq and nt in ("-u", "--unset", "-C", "--chdir", "-a", "--argv0", "--block-signal", "--default-signal", "--ignore-signal"):
+                            idx += 2 if idx + 1 < len(group) else 1
+                        elif not nq and (
+                            nt.startswith("--unset=")
+                            or nt.startswith("--chdir=")
+                            or nt.startswith("--argv0=")
+                            or nt.startswith("--block-signal=")
+                            or nt.startswith("--default-signal=")
+                            or nt.startswith("--ignore-signal=")
+                        ):
+                            idx += 1
                         elif nt in ("-S", "--split-string") or nt.startswith("--split-string="):
                             if nt.startswith("--split-string="):
                                 split_val = nt.split("=", 1)[1]
@@ -658,58 +717,102 @@ def extract_shell_segments(command: str, _depth: int = 0) -> List[ShellSegment]:
                             else:
                                 split_val = ""
                                 tail_pairs = []
-                            try:
-                                # Detect unclosed quotes fail-closed before delegating to lexer
-                                _s_quote = False
-                                _d_quote = False
-                                _esc = False
-                                for _ch in split_val:
-                                    if _esc:
-                                        _esc = False
-                                    elif _s_quote:
-                                        if _ch == "'":
-                                            _s_quote = False
-                                    elif _d_quote:
-                                        if _ch == "\\":
-                                            _esc = True
-                                        elif _ch == '"':
-                                            _d_quote = False
-                                    else:
-                                        if _ch == "\\":
-                                            _esc = True
-                                        elif _ch == "'":
-                                            _s_quote = True
-                                        elif _ch == '"':
-                                            _d_quote = True
-                                if not split_val.strip() or _s_quote or _d_quote or _esc:
-                                    raise ValueError("unparseable env -S payload")
-                                tail_str = " ".join(
-                                    f"'{t.replace(chr(39), chr(39)+chr(92)+chr(39)+chr(39))}'" if q else t
-                                    for t, q in tail_pairs
-                                )
-                                combined = f"{split_val} {tail_str}".strip()
-                                nested_segs = extract_shell_segments(combined, _depth + 1)
-                                if not nested_segs:
-                                    raise ValueError("empty env -S command")
-                                segments.extend(nested_segs)
-                            except Exception:
-                                segments.append(ShellSegment(
-                                    program="__ZEROGUARD_UNPARSEABLE_ENV_S__",
-                                    raw_program="__ZEROGUARD_UNPARSEABLE_ENV_S__",
-                                    tokens=["__ZEROGUARD_UNPARSEABLE_ENV_S__"],
-                                    normalized_tokens=["__ZEROGUARD_UNPARSEABLE_ENV_S__"],
-                                    raw_text=split_val[:200],
-                                    is_literal_printer=False,
-                                ))
+                            _expand_env_split(split_val, tail_pairs)
                             env_s_expanded = True
                             break
+                        elif nt.startswith("-") and not nt.startswith("--") and len(nt) >= 2:
+                            # Handle attached `-S<payload>` and clustered short flags like `-iS` / `-ivS<payload>` / `-uFOO`
+                            flags_part = nt[1:]
+                            consumed = False
+                            for pos, ch in enumerate(flags_part):
+                                if ch == "S":
+                                    attached = flags_part[pos + 1:]
+                                    if attached:
+                                        _expand_env_split(attached, group[idx + 1:])
+                                    elif idx + 1 < len(group):
+                                        _expand_env_split(group[idx + 1][0], group[idx + 2:])
+                                    else:
+                                        _expand_env_split("", [])
+                                    env_s_expanded = True
+                                    consumed = True
+                                    break
+                                if ch in ("u", "C", "a"):
+                                    if pos + 1 < len(flags_part):
+                                        idx += 1
+                                    else:
+                                        idx += 2 if idx + 1 < len(group) else 1
+                                    consumed = True
+                                    break
+                            if env_s_expanded:
+                                break
+                            if not consumed:
+                                idx += 1
+                        elif not nq and nt.startswith("--"):
+                            # Unknown long option on env: skip so it never masquerades as program
+                            idx += 1
                         else:
                             break
                     if env_s_expanded:
                         idx = len(group)
                         break
-                elif base == "nice" and idx < len(group) and group[idx][0] == "-n" and idx + 1 < len(group):
-                    idx += 2
+                elif base == "nice":
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt == "--":
+                            idx += 1
+                            break
+                        elif not nq and nt in ("-n", "--adjustment") and idx + 1 < len(group):
+                            idx += 2
+                        elif not nq and (nt.startswith("--adjustment=") or nt.startswith("-n")):
+                            idx += 1
+                        elif not nq and re.fullmatch(r"-[+-]?[0-9]+", nt):
+                            idx += 1
+                        else:
+                            break
+                elif base == "command":
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt == "--":
+                            idx += 1
+                            break
+                        elif not nq and re.fullmatch(r"-[pvV]+", nt):
+                            idx += 1
+                        else:
+                            break
+                elif base == "exec":
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt == "--":
+                            idx += 1
+                            break
+                        elif not nq and nt == "-a" and idx + 1 < len(group):
+                            idx += 2
+                        elif not nq and (nt.startswith("-a") or re.fullmatch(r"-[cl]+", nt)):
+                            idx += 1
+                        else:
+                            break
+                elif base == "time":
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt == "--":
+                            idx += 1
+                            break
+                        elif not nq and nt in ("-f", "-o", "--format", "--output") and idx + 1 < len(group):
+                            idx += 2
+                        elif not nq and nt.startswith("-"):
+                            idx += 1
+                        else:
+                            break
+                elif base in ("builtin", "nohup", "setsid"):
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt == "--":
+                            idx += 1
+                            break
+                        elif not nq and nt.startswith("-"):
+                            idx += 1
+                        else:
+                            break
                 elif base == "sudo":
                     while idx < len(group):
                         nt, nq = group[idx]

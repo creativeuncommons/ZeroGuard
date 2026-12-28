@@ -341,46 +341,56 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
                 idx += 1;
                 if base == "env" {
                     let mut env_s_expanded = false;
-                    while idx < group.len() {
-                        let (ref nt, nq) = group[idx];
-                        if !nq && (is_env_assign(nt) || matches!(nt.as_str(), "-i" | "-0" | "--")) {
-                            idx += 1;
-                        } else if !nq && matches!(nt.as_str(), "-u" | "--unset" | "-C" | "--chdir") && idx + 1 < group.len() {
-                            idx += 2;
-                        } else if matches!(nt.as_str(), "-S" | "--split-string") || nt.starts_with("--split-string=") {
-                            let (split_val, tail_slice) = if let Some(rest) = nt.strip_prefix("--split-string=") {
-                                (rest.to_string(), &group[idx + 1..])
-                            } else if idx + 1 < group.len() {
-                                (group[idx + 1].0.clone(), &group[idx + 2..])
-                            } else {
-                                (String::new(), &group[group.len()..])
-                            };
-                            let mut s_quote = false;
-                            let mut d_quote = false;
-                            let mut esc = false;
-                            for ch in split_val.chars() {
-                                if esc {
-                                    esc = false;
-                                } else if s_quote {
-                                    if ch == '\'' {
-                                        s_quote = false;
-                                    }
-                                } else if d_quote {
-                                    if ch == '\\' {
-                                        esc = true;
-                                    } else if ch == '"' {
-                                        d_quote = false;
-                                    }
-                                } else if ch == '\\' {
-                                    esc = true;
-                                } else if ch == '\'' {
-                                    s_quote = true;
-                                } else if ch == '"' {
-                                    d_quote = true;
+                    let expand_env_split = |split_val: &str, tail_slice: &[(String, bool)], segs: &mut Vec<ShellSegment>| {
+                        let mut s_quote = false;
+                        let mut d_quote = false;
+                        let mut esc = false;
+                        for ch in split_val.chars() {
+                            if esc {
+                                esc = false;
+                            } else if s_quote {
+                                if ch == '\'' {
+                                    s_quote = false;
                                 }
+                            } else if d_quote {
+                                if ch == '\\' {
+                                    esc = true;
+                                } else if ch == '"' {
+                                    d_quote = false;
+                                }
+                            } else if ch == '\\' {
+                                esc = true;
+                            } else if ch == '\'' {
+                                s_quote = true;
+                            } else if ch == '"' {
+                                d_quote = true;
                             }
-                            if split_val.trim().is_empty() || s_quote || d_quote || esc {
-                                segments.push(ShellSegment {
+                        }
+                        if split_val.trim().is_empty() || s_quote || d_quote || esc {
+                            segs.push(ShellSegment {
+                                program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
+                                raw_program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
+                                tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
+                                normalized_tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
+                                raw_text: split_val.chars().take(200).collect(),
+                                is_literal_printer: false,
+                            });
+                        } else {
+                            let tail_str = tail_slice
+                                .iter()
+                                .map(|(t, q)| {
+                                    if *q {
+                                        format!("'{}'", t.replace('\'', "'\\''"))
+                                    } else {
+                                        t.clone()
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                                .join(" ");
+                            let combined = format!("{} {}", split_val, tail_str).trim().to_string();
+                            let nested = extract_shell_segments_depth(&combined, depth + 1);
+                            if nested.is_empty() {
+                                segs.push(ShellSegment {
                                     program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
                                     raw_program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
                                     tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
@@ -389,34 +399,78 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
                                     is_literal_printer: false,
                                 });
                             } else {
-                                let tail_str = tail_slice
-                                    .iter()
-                                    .map(|(t, q)| {
-                                        if *q {
-                                            format!("'{}'", t.replace('\'', "'\\''"))
-                                        } else {
-                                            t.clone()
-                                        }
-                                    })
-                                    .collect::<Vec<_>>()
-                                    .join(" ");
-                                let combined = format!("{} {}", split_val, tail_str).trim().to_string();
-                                let nested = extract_shell_segments_depth(&combined, depth + 1);
-                                if nested.is_empty() {
-                                    segments.push(ShellSegment {
-                                        program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
-                                        raw_program: "__ZEROGUARD_UNPARSEABLE_ENV_S__".into(),
-                                        tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
-                                        normalized_tokens: vec!["__ZEROGUARD_UNPARSEABLE_ENV_S__".into()],
-                                        raw_text: split_val.chars().take(200).collect(),
-                                        is_literal_printer: false,
-                                    });
-                                } else {
-                                    segments.extend(nested);
-                                }
+                                segs.extend(nested);
+                            }
+                        }
+                    };
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && is_env_assign(nt) {
+                            idx += 1;
+                        } else if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else if !nq && matches!(nt.as_str(), "-" | "-i" | "-0" | "-v" | "--debug" | "--ignore-environment" | "--null") {
+                            idx += 1;
+                        } else if !nq && matches!(nt.as_str(), "-u" | "--unset" | "-C" | "--chdir" | "-a" | "--argv0" | "--block-signal" | "--default-signal" | "--ignore-signal") {
+                            idx += if idx + 1 < group.len() { 2 } else { 1 };
+                        } else if !nq && (
+                            nt.starts_with("--unset=")
+                            || nt.starts_with("--chdir=")
+                            || nt.starts_with("--argv0=")
+                            || nt.starts_with("--block-signal=")
+                            || nt.starts_with("--default-signal=")
+                            || nt.starts_with("--ignore-signal=")
+                        ) {
+                            idx += 1;
+                        } else if matches!(nt.as_str(), "-S" | "--split-string") || nt.starts_with("--split-string=") {
+                            if let Some(rest) = nt.strip_prefix("--split-string=") {
+                                expand_env_split(rest, &group[idx + 1..], &mut segments);
+                            } else if idx + 1 < group.len() {
+                                let sv = group[idx + 1].0.clone();
+                                expand_env_split(&sv, &group[idx + 2..], &mut segments);
+                            } else {
+                                expand_env_split("", &group[group.len()..], &mut segments);
                             }
                             env_s_expanded = true;
                             break;
+                        } else if nt.starts_with('-') && !nt.starts_with("--") && nt.len() >= 2 {
+                            let flags_part = &nt[1..];
+                            let mut consumed = false;
+                            for (byte_pos, ch) in flags_part.char_indices() {
+                                if ch == 'S' {
+                                    let attached = &flags_part[byte_pos + ch.len_utf8()..];
+                                    if !attached.is_empty() {
+                                        expand_env_split(attached, &group[idx + 1..], &mut segments);
+                                    } else if idx + 1 < group.len() {
+                                        let sv = group[idx + 1].0.clone();
+                                        expand_env_split(&sv, &group[idx + 2..], &mut segments);
+                                    } else {
+                                        expand_env_split("", &group[group.len()..], &mut segments);
+                                    }
+                                    env_s_expanded = true;
+                                    consumed = true;
+                                    break;
+                                }
+                                if matches!(ch, 'u' | 'C' | 'a') {
+                                    let rest = &flags_part[byte_pos + ch.len_utf8()..];
+                                    if !rest.is_empty() {
+                                        idx += 1;
+                                    } else {
+                                        idx += if idx + 1 < group.len() { 2 } else { 1 };
+                                    }
+                                    consumed = true;
+                                    break;
+                                }
+                            }
+                            if env_s_expanded {
+                                break;
+                            }
+                            if !consumed {
+                                idx += 1;
+                            }
+                        } else if !nq && nt.starts_with("--") {
+                            idx += 1;
                         } else {
                             break;
                         }
@@ -425,8 +479,77 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
                         idx = group.len();
                         break;
                     }
-                } else if base == "nice" && idx < group.len() && group[idx].0 == "-n" && idx + 1 < group.len() {
-                    idx += 2;
+                } else if base == "nice" {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else if !nq && matches!(nt.as_str(), "-n" | "--adjustment") && idx + 1 < group.len() {
+                            idx += 2;
+                        } else if !nq && (nt.starts_with("--adjustment=") || nt.starts_with("-n")) {
+                            idx += 1;
+                        } else if !nq && nt.starts_with('-') && nt.len() >= 2 && {
+                            let body = nt[1..].trim_start_matches(|c| c == '+' || c == '-');
+                            !body.is_empty() && body.chars().all(|c| c.is_ascii_digit())
+                        } {
+                            idx += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                } else if base == "command" {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else if !nq && nt.starts_with('-') && nt.len() >= 2 && nt[1..].chars().all(|c| matches!(c, 'p' | 'v' | 'V')) {
+                            idx += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                } else if base == "exec" {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else if !nq && nt == "-a" && idx + 1 < group.len() {
+                            idx += 2;
+                        } else if !nq && (nt.starts_with("-a") || (nt.starts_with('-') && nt.len() >= 2 && nt[1..].chars().all(|c| matches!(c, 'c' | 'l')))) {
+                            idx += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                } else if base == "time" {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else if !nq && matches!(nt.as_str(), "-f" | "-o" | "--format" | "--output") && idx + 1 < group.len() {
+                            idx += 2;
+                        } else if !nq && nt.starts_with('-') {
+                            idx += 1;
+                        } else {
+                            break;
+                        }
+                    }
+                } else if matches!(base.as_str(), "builtin" | "nohup" | "setsid") {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else if !nq && nt.starts_with('-') {
+                            idx += 1;
+                        } else {
+                            break;
+                        }
+                    }
                 } else if base == "sudo" {
                     while idx < group.len() {
                         let (ref nt, nq) = group[idx];

@@ -1077,6 +1077,9 @@ bad: git push personal main
         eng = ZeroGuardEngine(rules)
         for cmd in [
             'env -S "git push --force origin main"',
+            'env -S"git push --force origin main"',
+            'env -iS "git push --force origin main"',
+            'env -ivS"rm -rf /"',
             'env --split-string "git push -f origin main"',
             'env --split-string="rm -rf /"',
             'env -S "FOO=1 git push -f origin main"',
@@ -1084,6 +1087,17 @@ bad: git push personal main
             'env -S "\'unclosed"',
             'env -S ""',
             'env -S',
+            'env - git push --force origin main',
+            'env -v git push --force origin main',
+            'env --ignore-environment git push --force origin main',
+            'env -uFOO git push --force origin main',
+            'env --unset=FOO git push --force origin main',
+            'env --chdir=/tmp git push --force origin main',
+            'command -p git push --force origin main',
+            'exec -a fake git push --force origin main',
+            'time -p git push --force origin main',
+            'nice -n10 git push --force origin main',
+            'nice -10 git push --force origin main',
         ]:
             segs = extract_shell_segments(cmd)
             self.assertTrue(len(segs) > 0, f"empty segments for {cmd}")
@@ -1102,11 +1116,25 @@ bad: git push personal main
             }), encoding="utf-8")
             for cmd in [
                 'env -S "git push --force origin main"',
+                'env -S"git push --force origin main"',
+                'env -iS "git push --force origin main"',
+                'env -ivS"rm -rf /"',
                 'env --split-string="rm -rf /"',
                 'env -S "FOO=1 git push -f origin main"',
                 'env -S "\'unclosed"',
                 'env -S ""',
                 'env -S',
+                'env - git push --force origin main',
+                'env -v git push --force origin main',
+                'env --ignore-environment git push --force origin main',
+                'env -uFOO git push --force origin main',
+                'env --unset=FOO git push --force origin main',
+                'env --chdir=/tmp git push --force origin main',
+                'command -p git push --force origin main',
+                'exec -a fake git push --force origin main',
+                'time -p git push --force origin main',
+                'nice -n10 git push --force origin main',
+                'nice -10 git push --force origin main',
             ]:
                 res = subprocess.run(
                     [str(RUST_BIN), "try", "--policy", str(pfile), cmd],
