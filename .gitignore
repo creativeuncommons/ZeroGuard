@@ -4,7 +4,6 @@ __pycache__/
 *.so
 .DS_Store
 target/
-Cargo.lock
 dist/
 build/
 *.egg-info/
