@@ -1294,6 +1294,17 @@ pub fn parse_delegated_scp(claims: &Value) -> HashSet<String> {
         for tok in parts {
             out.insert(tok.to_string());
         }
+    } else if let Some(arr) = claims.get("scp").and_then(|v| v.as_array()) {
+        if arr.is_empty()
+            || !arr
+                .iter()
+                .all(|x| x.as_str().map_or(false, is_valid_oauth_scope_token))
+        {
+            return HashSet::new();
+        }
+        for x in arr {
+            out.insert(x.as_str().unwrap().to_string());
+        }
     }
     out
 }

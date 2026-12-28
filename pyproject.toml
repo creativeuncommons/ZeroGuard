@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "creativeuncommons-zeroguard"
-version = "2.0.0"
+version = "2.1.0"
 authors = [{ name = "J.C. Van Ocker", email = "jc@creativeuncommonssoftware.com" }]
 description = "Zero-dependency deterministic policy firewall, shell lexer, skill typechecker, killswitch, and multi-harness hook runtime."
 readme = "README.md"

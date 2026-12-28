@@ -196,9 +196,6 @@ pub fn handle_hook_event(
     explicit_policy: &[PathBuf],
     explicit_state_dir: Option<&Path>,
 ) -> (i32, String) {
-    if std::env::var("ZEROGUARD").ok().as_deref() == Some("0") {
-        return (0, String::new());
-    }
     let h = harness.trim().to_ascii_lowercase();
     let ev_norm: String = event
         .chars()
@@ -206,19 +203,21 @@ pub fn handle_hook_event(
         .map(|c| c.to_ascii_lowercase())
         .collect();
 
+    if std::env::var("ZEROGUARD").ok().as_deref() == Some("0")
+        && std::env::var("ZEROGUARD_ALLOW_ENV_BYPASS").ok().as_deref() == Some("1")
+    {
+        return (0, String::new());
+    }
+
     let payload: Value = if stdin_bytes.iter().all(|b| b.is_ascii_whitespace()) {
         json!({})
     } else {
-        match serde_json::from_slice(stdin_bytes) {
-            Ok(v) => v,
-            Err(_) => {
+        match serde_json::from_slice::<Value>(stdin_bytes) {
+            Ok(v) if v.is_object() => v,
+            _ => {
                 return (
-                    0,
-                    if matches!(h.as_str(), "antigravity" | "agy") && ev_norm == "pretooluse" {
-                        String::new()
-                    } else {
-                        "{}".into()
-                    },
+                    2,
+                    json!({"decision": "deny", "reason": "Malformed hook JSON payload (fail-closed)"}).to_string(),
                 );
             }
         }

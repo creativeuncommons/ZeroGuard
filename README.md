@@ -9,7 +9,7 @@
 
 It ships as a dual **100% Python Standard Library SDK** (`zeroguard-py`, 0 external dependencies) and a **2.8 MB native Rust CLI binary** (`zeroguard-rs`) with full parity across **Windows, macOS, and Linux**.
 
-> **`v2.0.0` GA Standalone Controls:** Includes `killswitch_v2.py` (monotonic generation + `ks_high_water` restart persistence + authority-expiry lease capping + fail-closed lease coverage + kill-first persistence error handling), `sandbox_v2.py` (`AgentContainerProfile` hardened Docker/gVisor arg validator + diagnostic-only `CredentialFreeSandbox.audit_environment`), policy-engine `require_any` glob matching and Antigravity `Stop`-hook `warned_finish_seq` dedupe, plus pure-std Rust parity in `zeroguard-rs/src/g3_runtime.rs` and `zeroguard-rs/src/g4_runtime.rs`. All usable standalone with zero other ZeroStack repos — or pair **ZeroGuard + [ZeroLeak](https://github.com/creativeuncommons/ZeroLeak)** for masked prompts + surrogate egress blocking.
+> **`v2.1.0` GA Standalone Controls:** Includes `killswitch_v2.py` (monotonic generation + `ks_high_water` restart persistence + authority-expiry lease capping + fail-closed lease coverage + kill-first persistence error handling), `sandbox_v2.py` (`AgentContainerProfile` hardened Docker/gVisor arg validator + diagnostic-only `CredentialFreeSandbox.audit_environment`), **fail-closed `ZEROGUARD=0` default** (env bypass disabled unless `ZEROGUARD_ALLOW_ENV_BYPASS=1`), **malformed JSON exit-2 fail-closed**, **shell evasion hardening** (`() {}` function split, `env --`/`-S`, `sudo`/`timeout`/`xargs`/`stdbuf`/`ionice`, `_depth > 8` fail-closed deny), **Rust `setup` subcommand parity** across all 5 harnesses (`--dir` / `--target-dir`), `zeroguard version`, and pure-std Rust parity in `zeroguard-rs/src/g3_runtime.rs`, `g4_runtime.rs`, and `conformance.rs` (incl. Okta JSON-array `scp` parity). All usable standalone with zero other ZeroStack repos — or pair **ZeroGuard + [ZeroLeak](https://github.com/creativeuncommons/ZeroLeak)** for masked prompts + surrogate egress blocking.
 
 ---
 
@@ -57,8 +57,10 @@ cd zeroguard-rs && cargo build --release && cd ..
 # 3. Dry-run commands or writes without executing anything
 ./zeroguard-rs/target/release/zeroguard try --policy .zeroguard/policy.json "sh -c 'npm install lodash'"
 
-# 4. Scaffold non-destructive hook configs (Python CLI; `zeroguard setup` after pip install)
-python3 zeroguard-py/cli.py setup --harness hermes --target-dir . --dry-run
+# 4. Scaffold non-destructive hook configs (Python & Rust parity; `zeroguard setup` after pip install)
+python3 zeroguard-py/cli.py setup --harness hermes --dir . --dry-run
+# Check installed version
+python3 zeroguard-py/cli.py version
 
 # 5. Run native lifecycle hooks (--harness antigravity | claude | codex | hermes)
 echo '{"tool_name":"terminal","arguments":{"command":"git status"}}' | \

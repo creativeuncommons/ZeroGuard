@@ -10,13 +10,147 @@ use zeroguard::policy::{check_policy_diff, load_policy_file, ZeroGuardEngine};
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = args.first().map(String::as_str) else {
-        println!("ZeroGuard v0.1.0 (Rust Native Runtime, Apache-2.0)");
+        println!("ZeroGuard v2.1.0 (Rust Native Runtime, MIT OR Apache-2.0)");
         return;
     };
 
     match cmd {
         "version" | "--version" | "-V" => {
-            println!("ZeroGuard v0.1.0 (Rust Native Runtime, Apache-2.0)");
+            println!("ZeroGuard v2.1.0 (Rust Native Runtime, MIT OR Apache-2.0)");
+        }
+        "setup" => {
+            let mut harness = String::new();
+            let mut dir = PathBuf::from(".");
+            let mut dry_run = false;
+            let mut force = false;
+            let mut as_json = false;
+            let mut i = 1usize;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--harness" if i + 1 < args.len() => {
+                        harness = args[i + 1].to_ascii_lowercase();
+                        i += 2;
+                    }
+                    "--dir" | "--target-dir" if i + 1 < args.len() => {
+                        dir = PathBuf::from(&args[i + 1]);
+                        i += 2;
+                    }
+                    "--dry-run" => {
+                        dry_run = true;
+                        i += 1;
+                    }
+                    "--force" => {
+                        force = true;
+                        i += 1;
+                    }
+                    "--json" => {
+                        as_json = true;
+                        i += 1;
+                    }
+                    _ => i += 1,
+                }
+            }
+            if !matches!(harness.as_str(), "antigravity" | "claude" | "codex" | "hermes" | "cursor") {
+                eprintln!("usage: zeroguard setup --harness antigravity|claude|codex|hermes|cursor [--dir PATH] [--dry-run] [--force] [--json]");
+                process::exit(2);
+            }
+            let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("zeroguard"));
+            let q = if cfg!(windows) { "\"" } else { "'" };
+            let root = std::fs::canonicalize(&dir).unwrap_or(dir);
+            let policy_path = root.join(".zeroguard").join("policy.json");
+            let inv = format!("{q}{}{q}", exe.display());
+            let pol = format!("{q}{}{q}", policy_path.display());
+            let starter_policy = json!({
+                "version": 1,
+                "rules": [
+                    {"id": "no-destructive-force-push", "when": "run", "level": "enforce", "deny": ["git push --force *", "git push -f *"], "say": "Force-pushing shared branches is blocked.", "fix": "git push --force-with-lease {{args}}"},
+                    {"id": "protect-secrets", "when": "write", "level": "enforce", "deny": [".secrets/**", "~/.ssh/**", "~/.aws/**"], "say": "Automated edits to credentials or private keys are blocked."},
+                    {"id": "no-surrogate-egress", "when": "tool", "level": "enforce", "deny_tools": ["external_*", "mcp_external_*"], "block_surrogate_egress": true, "say": "Masked PII surrogate tokens cannot exit the enclave."}
+                ]
+            }).to_string() + "\n";
+            let mut planned: Vec<(String, String)> = vec![(".zeroguard/policy.json".into(), starter_policy)];
+            match harness.as_str() {
+                "antigravity" => {
+                    let cfg = json!({
+                        "zeroguard": {
+                            "PreToolUse": [
+                                {"matcher": "run_command", "hooks": [{"type": "command", "command": format!("{inv} hook PreToolUse --harness antigravity --policy {pol}"), "timeout": 5}]},
+                                {"matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content", "hooks": [{"type": "command", "command": format!("{inv} hook PreToolUse --harness antigravity --policy {pol}"), "timeout": 5}]}
+                            ],
+                            "PostToolUse": [{"matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content", "hooks": [{"type": "command", "command": format!("{inv} hook PostToolUse --harness antigravity --policy {pol}"), "timeout": 5}]}],
+                            "Stop": [{"hooks": [{"type": "command", "command": format!("{inv} hook Stop --harness antigravity --policy {pol}"), "timeout": 5}]}]
+                        }
+                    });
+                    planned.push((".agents/hooks.json".into(), serde_json::to_string_pretty(&cfg).unwrap() + "\n"));
+                }
+                "claude" => {
+                    let cfg = json!({
+                        "hooks": {
+                            "PreToolUse": [{"matcher": "Bash|Write|Edit|MultiEdit", "hooks": [{"type": "command", "command": format!("{inv} hook PreToolUse --harness claude --policy {pol}")}]}],
+                            "PostToolUse": [{"matcher": "Bash|Write|Edit|MultiEdit", "hooks": [{"type": "command", "command": format!("{inv} hook PostToolUse --harness claude --policy {pol}")}]}],
+                            "Stop": [{"hooks": [{"type": "command", "command": format!("{inv} hook Stop --harness claude --policy {pol}")}]}]
+                        }
+                    });
+                    planned.push((".claude/settings.json".into(), serde_json::to_string_pretty(&cfg).unwrap() + "\n"));
+                }
+                "codex" => {
+                    let cfg = json!({
+                        "hooks": {
+                            "PreToolUse": [{"hooks": [{"type": "command", "command": format!("{inv} hook PreToolUse --harness codex --policy {pol}")}]}],
+                            "PostToolUse": [{"hooks": [{"type": "command", "command": format!("{inv} hook PostToolUse --harness codex --policy {pol}")}]}],
+                            "Stop": [{"hooks": [{"type": "command", "command": format!("{inv} hook Stop --harness codex --policy {pol}")}]}]
+                        }
+                    });
+                    planned.push((".codex/hooks.json".into(), serde_json::to_string_pretty(&cfg).unwrap() + "\n"));
+                }
+                "hermes" => {
+                    for (rel, ev) in [
+                        (".hermes/hooks/zeroguard-hermes-pre-tool.sh", "pre_tool_call"),
+                        (".hermes/hooks/zeroguard-hermes-pre-llm.sh", "pre_llm_call"),
+                        (".hermes/hooks/zeroguard-hermes-post-tool.sh", "post_tool_call"),
+                    ] {
+                        planned.push((rel.into(), format!("#!/usr/bin/env bash\nset -euo pipefail\nexec {inv} hook {ev} --harness hermes --policy {pol}\n")));
+                    }
+                    let yaml = format!(
+                        "# Merge into ~/.hermes/config.yaml\nhooks:\n  pre_tool_call:\n    - script: {}\n  pre_llm_call:\n    - script: {}\n  post_tool_call:\n    - script: {}\n",
+                        root.join(".hermes/hooks/zeroguard-hermes-pre-tool.sh").display(),
+                        root.join(".hermes/hooks/zeroguard-hermes-pre-llm.sh").display(),
+                        root.join(".hermes/hooks/zeroguard-hermes-post-tool.sh").display(),
+                    );
+                    planned.push((".hermes/zeroguard-hooks.yaml".into(), yaml));
+                }
+                "cursor" => {
+                    let py = if cfg!(windows) { "python" } else { "python3" };
+                    let cfg = json!({"mcpServers": {"zeromcp": {"command": py, "args": ["-m", "zeromcp"]}}});
+                    planned.push((".cursor/mcp.json".into(), serde_json::to_string_pretty(&cfg).unwrap() + "\n"));
+                }
+                _ => {}
+            }
+            let mut results = Vec::new();
+            for (rel, content) in planned {
+                let dest = root.join(&rel);
+                let exists = dest.exists();
+                let action = if exists && !force { "skip_existing" } else if exists { "overwrite" } else { "create" };
+                if !dry_run && (action == "create" || action == "overwrite") {
+                    if let Some(parent) = dest.parent() {
+                        let _ = std::fs::create_dir_all(parent);
+                    }
+                    let _ = std::fs::write(&dest, content);
+                    #[cfg(unix)]
+                    if rel.ends_with(".sh") {
+                        use std::os::unix::fs::PermissionsExt;
+                        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o700));
+                    }
+                }
+                results.push(json!({"path": dest.display().to_string(), "rel_path": rel, "action": action}));
+            }
+            if as_json {
+                println!("{}", serde_json::to_string_pretty(&json!({"harness": harness, "dry_run": dry_run, "files": results})).unwrap());
+            } else {
+                for r in &results {
+                    println!("[{}] {}", r["action"].as_str().unwrap_or(""), r["path"].as_str().unwrap_or(""));
+                }
+            }
         }
         "hook" => {
             let Some(event) = args.get(1) else {

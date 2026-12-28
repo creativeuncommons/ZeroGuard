@@ -1232,6 +1232,28 @@ impl ZeroGuardEngine {
         }
 
         let segments = extract_shell_segments(command);
+        if segments.iter().any(|s| s.program == "__ZEROGUARD_DEPTH_LIMIT__") {
+            let depth_rule = PolicyRule::from_json_value(
+                &serde_json::json!({
+                    "id": "zeroguard-depth-limit",
+                    "when": "run",
+                    "level": "enforce",
+                    "deny": ["__ZEROGUARD_DEPTH_LIMIT__"],
+                    "say": "Shell command nesting depth limit (>8) exceeded (fail-closed).",
+                    "fix": "Simplify nested shell wrappers."
+                }),
+                None,
+            )
+            .expect("valid depth limit rule");
+            return self.finalize(
+                started,
+                sid,
+                "run",
+                command,
+                vec![(depth_rule, "__ZEROGUARD_DEPTH_LIMIT__".into(), String::new())],
+                None,
+            );
+        }
         let mut matched = Vec::new();
         for rule in run_rules {
             if let Some(ref ex) = rule.compiled_exclude_pattern {

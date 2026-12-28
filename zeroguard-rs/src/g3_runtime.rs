@@ -508,7 +508,7 @@ const DANGEROUS_QUOTED_EXACT: &[&str] = &[
     "READ_JSON", "READ_JSON_AUTO", "READ_JSON_OBJECTS", "READ_TEXT", "READ_BLOB",
     "READ_NDJSON", "READ_NDJSON_AUTO", "READ_NDJSON_OBJECTS",
     "SQLITE_SCAN", "POSTGRES_SCAN", "MYSQL_SCAN",
-    "QUERY", "QUERY_TABLE", "ICEBERG_SCAN", "DELTA_SCAN",
+    "QUERY_TABLE", "ICEBERG_SCAN", "DELTA_SCAN",
     "GLOB", "SNIFF_CSV", "SQLITE_ATTACH", "POSTGRES_ATTACH", "MYSQL_ATTACH",
     "HTTP_REQUEST", "READ_FILES", "REMOTE_QUERY", "AI_QUERY", "EXTERNAL_QUERY",
     "FN_XE_FILE_TARGET_READ_FILE", "FN_GET_AUDIT_FILE", "FN_TRACE_GETTABLE",
@@ -927,7 +927,14 @@ pub fn validate_readonly_sql_rs(sql: &str, dialect: &str, allow_show: bool) -> R
     }
 
     let mut from_stack: Vec<bool> = vec![false];
-    for tok in tokens.iter() {
+    for (idx, tok) in tokens.iter().enumerate() {
+        let nxt = tokens.get(idx + 1).map(String::as_str).unwrap_or("");
+        if idx > 0 && nxt == "(" && matches!(tok.as_str(), "REPLACE" | "GET") {
+            continue;
+        }
+        if idx > 0 && !matches!(nxt, "(" | "TRANSACTION" | "SAVEPOINT") && matches!(tok.as_str(), "QUERY" | "RELEASE" | "START") {
+            continue;
+        }
         if FORBIDDEN_SQL_KEYWORDS.contains(&tok.as_str()) {
             return Err("SQL_FORBIDDEN_KEYWORD");
         }

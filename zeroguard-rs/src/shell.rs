@@ -11,7 +11,10 @@ pub struct ShellSegment {
 }
 
 const SHELL_WRAPPERS: &[&str] = &["sh", "bash", "zsh", "dash", "ksh"];
-const PREFIX_MODIFIERS: &[&str] = &["env", "command", "builtin", "nohup", "time", "exec"];
+const PREFIX_MODIFIERS: &[&str] = &[
+    "env", "command", "builtin", "nohup", "time", "exec",
+    "sudo", "timeout", "xargs", "stdbuf", "nice", "ionice",
+];
 const LITERAL_PRINTERS: &[&str] = &["echo", "printf"];
 
 fn is_env_assign(tok: &str) -> bool {
@@ -164,7 +167,7 @@ fn tokenize_shell(command: &str) -> Vec<(String, bool)> {
             i += 2;
             continue;
         }
-        if matches!(ch, '|' | '&') {
+        if matches!(ch, '|' | '&' | '(' | ')' | '{' | '}') {
             flush(&mut buf, &mut was_quoted, &mut tokens);
             tokens.push((ch.to_string(), false));
             i += 1;
@@ -288,8 +291,18 @@ pub fn extract_shell_segments(command: &str) -> Vec<ShellSegment> {
 }
 
 fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment> {
-    if command.trim().is_empty() || depth > 8 {
+    if command.trim().is_empty() {
         return Vec::new();
+    }
+    if depth > 8 {
+        return vec![ShellSegment {
+            program: "__ZEROGUARD_DEPTH_LIMIT__".into(),
+            raw_program: "__ZEROGUARD_DEPTH_LIMIT__".into(),
+            tokens: vec!["__ZEROGUARD_DEPTH_LIMIT__".into()],
+            normalized_tokens: vec!["__ZEROGUARD_DEPTH_LIMIT__".into()],
+            raw_text: command.trim().chars().take(200).collect(),
+            is_literal_printer: false,
+        }];
     }
     let mut segments = Vec::new();
     for expr in extract_subshell_expressions(command) {
@@ -300,7 +313,7 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
     let mut raw_groups: Vec<Vec<(String, bool)>> = Vec::new();
     let mut cur: Vec<(String, bool)> = Vec::new();
     for (tok, quoted) in tok_pairs {
-        if !quoted && matches!(tok.as_str(), ";" | "&&" | "||" | "|" | "&" | "\n") {
+        if !quoted && matches!(tok.as_str(), ";" | "&&" | "||" | "|" | "&" | "\n" | "(" | ")" | "{" | "}") {
             if !cur.is_empty() {
                 raw_groups.push(std::mem::take(&mut cur));
             }
@@ -326,9 +339,9 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
                 if base == "env" {
                     while idx < group.len() {
                         let (ref nt, nq) = group[idx];
-                        if !nq && (is_env_assign(nt) || matches!(nt.as_str(), "-i" | "-0")) {
+                        if !nq && (is_env_assign(nt) || matches!(nt.as_str(), "-i" | "-0" | "--")) {
                             idx += 1;
-                        } else if !nq && matches!(nt.as_str(), "-u" | "--unset" | "-C" | "--chdir") && idx + 1 < group.len() {
+                        } else if !nq && matches!(nt.as_str(), "-u" | "--unset" | "-C" | "--chdir" | "-S" | "--split-string") && idx + 1 < group.len() {
                             idx += 2;
                         } else {
                             break;
@@ -336,6 +349,45 @@ fn extract_shell_segments_depth(command: &str, depth: usize) -> Vec<ShellSegment
                     }
                 } else if base == "nice" && idx < group.len() && group[idx].0 == "-n" && idx + 1 < group.len() {
                     idx += 2;
+                } else if base == "sudo" {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && matches!(nt.as_str(), "-u" | "-g" | "-C" | "-D" | "-p" | "-h") && idx + 1 < group.len() {
+                            idx += 2;
+                        } else if !nq && nt.starts_with('-') && nt != "--" {
+                            idx += 1;
+                        } else if !nq && nt == "--" {
+                            idx += 1;
+                            break;
+                        } else {
+                            break;
+                        }
+                    }
+                } else if base == "timeout" {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && matches!(nt.as_str(), "-s" | "-k" | "--signal" | "--kill-after") && idx + 1 < group.len() {
+                            idx += 2;
+                        } else if !nq && nt.starts_with('-') {
+                            idx += 1;
+                        } else {
+                            if idx < group.len() && group[idx].0.chars().next().map(|c| c.is_ascii_digit()).unwrap_or(false) {
+                                idx += 1;
+                            }
+                            break;
+                        }
+                    }
+                } else if matches!(base.as_str(), "xargs" | "stdbuf" | "ionice") {
+                    while idx < group.len() {
+                        let (ref nt, nq) = group[idx];
+                        if !nq && matches!(nt.as_str(), "-I" | "-n" | "-L" | "-P" | "-d" | "-E") && idx + 1 < group.len() {
+                            idx += 2;
+                        } else if !nq && nt.starts_with('-') {
+                            idx += 1;
+                        } else {
+                            break;
+                        }
+                    }
                 }
                 continue;
             }

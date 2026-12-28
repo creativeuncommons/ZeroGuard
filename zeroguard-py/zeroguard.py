@@ -26,7 +26,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
-__version__ = "0.1.0"
+__version__ = "2.1.0"
 
 MAX_REASON_BYTES = 600
 MAX_AUDIT_ENTRIES = 10_000
@@ -43,14 +43,17 @@ BACKTICK_TOKEN_RE = re.compile(r"`([^`\n]+)`")
 MD_LINK_RE = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
 NORMATIVE_WORD_RE = re.compile(r"\b(never|always|must|do not|don't|required|forbidden|prohibited)\b", re.I)
 
-SHELL_OPERATORS = {";", "&&", "||", "|", "&", "\n"}
+SHELL_OPERATORS = {";", "&&", "||", "|", "&", "\n", "(", ")", "{", "}"}
 SHELL_WRAPPERS = {"sh", "bash", "zsh", "dash", "ksh"}
-PREFIX_MODIFIERS = {"env", "command", "builtin", "nohup", "time", "exec"}
+PREFIX_MODIFIERS = {"env", "command", "builtin", "nohup", "time", "exec", "sudo", "timeout", "xargs", "stdbuf", "nice", "ionice"}
 LITERAL_ARG_COMMANDS = {"echo", "printf"}
 FLAG_WITH_ARG_BY_PROGRAM: Dict[str, Set[str]] = {
     "git": {"-C", "-c", "-m", "-F", "--message", "--file", "-S", "--gpg-sign", "--git-dir", "--work-tree"},
-    "env": {"-u", "--unset", "-C", "--chdir"},
+    "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
     "nice": {"-n"},
+    "sudo": {"-u", "-g", "-C", "-D", "-p", "-h"},
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "xargs": {"-I", "-n", "-L", "-P", "-d", "-E"},
 }
 
 ADVICE_HEADING_RE = re.compile(r"\b(advice|guidelines|preferences|notes|style|tips)\b", re.I)
@@ -486,7 +489,7 @@ def _tokenize_shell(command: str) -> List[Tuple[str, bool]]:
             i += 2
             continue
 
-        if ch in ("|", "&"):
+        if ch in ("|", "&", "(", ")", "{", "}"):
             flush()
             tokens.append((ch, False))
             i += 1
@@ -594,8 +597,18 @@ def extract_shell_segments(command: str, _depth: int = 0) -> List[ShellSegment]:
     - Recursively unwraps `sh -c`, `bash -lc`, `zsh -c`, `$(...)`, and backticks.
     - Marks `echo`/`printf` segments so quoted payload strings are not flagged as commands.
     """
-    if not command or not command.strip() or _depth > 8:
+    if not command or not command.strip():
         return []
+    if _depth > 8:
+        # Fail closed on excessive shell nesting depth (never silently ALLOW)
+        return [ShellSegment(
+            program="__ZEROGUARD_DEPTH_LIMIT__",
+            raw_program="__ZEROGUARD_DEPTH_LIMIT__",
+            tokens=["__ZEROGUARD_DEPTH_LIMIT__"],
+            normalized_tokens=["__ZEROGUARD_DEPTH_LIMIT__"],
+            raw_text=command.strip()[:200],
+            is_literal_printer=False,
+        )]
 
     segments: List[ShellSegment] = []
 
@@ -630,14 +643,47 @@ def extract_shell_segments(command: str, _depth: int = 0) -> List[ShellSegment]:
                 if base == "env":
                     while idx < len(group):
                         nt, nq = group[idx]
-                        if not nq and (ENV_ASSIGN_RE.match(nt) or nt in ("-i", "-0")):
+                        if not nq and (ENV_ASSIGN_RE.match(nt) or nt in ("-i", "-0", "--")):
                             idx += 1
-                        elif not nq and nt in ("-u", "--unset", "-C", "--chdir") and idx + 1 < len(group):
+                        elif not nq and nt in ("-u", "--unset", "-C", "--chdir", "-S", "--split-string") and idx + 1 < len(group):
                             idx += 2
                         else:
                             break
                 elif base == "nice" and idx < len(group) and group[idx][0] == "-n" and idx + 1 < len(group):
                     idx += 2
+                elif base == "sudo":
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt in ("-u", "-g", "-C", "-D", "-p", "-h") and idx + 1 < len(group):
+                            idx += 2
+                        elif not nq and nt.startswith("-") and nt != "--":
+                            idx += 1
+                        elif not nq and nt == "--":
+                            idx += 1
+                            break
+                        else:
+                            break
+                elif base == "timeout":
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt in ("-s", "-k", "--signal", "--kill-after") and idx + 1 < len(group):
+                            idx += 2
+                        elif not nq and nt.startswith("-"):
+                            idx += 1
+                        else:
+                            # Skip mandatory duration token (e.g., `10`, `30s`)
+                            if idx < len(group) and re.fullmatch(r"[0-9]+(?:\.[0-9]+)?[smhd]?", group[idx][0]):
+                                idx += 1
+                            break
+                elif base in ("xargs", "stdbuf", "ionice"):
+                    while idx < len(group):
+                        nt, nq = group[idx]
+                        if not nq and nt in ("-I", "-n", "-L", "-P", "-d", "-E") and idx + 1 < len(group):
+                            idx += 2
+                        elif not nq and nt.startswith("-"):
+                            idx += 1
+                        else:
+                            break
                 continue
             break
 
@@ -1546,6 +1592,20 @@ class ZeroGuardEngine:
                 return EvaluationVerdict(decision=PolicyDecision.ALLOW, allowed=True, latency_us=round(lat_us, 2))
 
             segments = extract_shell_segments(command)
+            if any(seg.program == "__ZEROGUARD_DEPTH_LIMIT__" for seg in segments):
+                lat_us = (time.perf_counter() - t0) * 1_000_000.0
+                self._total_evaluations += 1
+                self._total_blocked += 1
+                msg = "Shell command nesting depth limit (>8) exceeded (fail-closed)."
+                self._record_audit(sid, "run", command, PolicyDecision.DENY, "zeroguard-depth-limit", 1.0, lat_us)
+                return EvaluationVerdict(
+                    decision=PolicyDecision.DENY,
+                    allowed=False,
+                    rule_id="zeroguard-depth-limit",
+                    reason=msg,
+                    risk_score=1.0,
+                    latency_us=round(lat_us, 2),
+                )
             matched: List[Tuple[PolicyRule, str, str]] = []
 
             for rule in run_rules:
@@ -2371,20 +2431,24 @@ def handle_hook_event(
     - `PreToolUse` returns `(0, "")` (empty stdout) for `ALLOW`, `WARN`, `SHADOW`, or error.
       Never emit `{}` or non-zero exit codes on pass-through (Antigravity fails closed).
     """
-    if os.environ.get("ZEROGUARD") == "0":
-        return 0, ""
-
     h = harness.strip().lower()
     ev = event.strip()
     ev_norm = ev.replace("-", "").replace("_", "").lower()
 
+    # Only allow ZEROGUARD=0 bypass if explicitly permitted by env opt-in flag (default fail-closed!)
+    if os.environ.get("ZEROGUARD") == "0" and os.environ.get("ZEROGUARD_ALLOW_ENV_BYPASS") == "1":
+        return 0, ""
+
     try:
         payload = json.loads(payload_bytes.decode("utf-8")) if payload_bytes.strip() else {}
     except Exception:
-        return 0, "" if h in ("antigravity", "agy") and ev_norm == "pretooluse" else "{}"
+        # Fail closed on malformed non-empty JSON payload
+        if h in ("hermes", "claude", "codex", "antigravity", "agy"):
+            return 2, json.dumps({"decision": "deny", "reason": "Malformed hook JSON payload (fail-closed)"})
+        return 2, "Malformed hook JSON payload (fail-closed)"
 
     if not isinstance(payload, dict):
-        return 0, ""
+        return 2, json.dumps({"decision": "deny", "reason": "Hook payload must be a JSON object (fail-closed)"})
 
     ws_paths = payload.get("workspacePaths")
     cwd = str(payload.get("cwd") or "")
@@ -2688,12 +2752,15 @@ def setup_harness_config(
     zg_py_dir = Path(__file__).resolve().parent
     zg_root = zg_py_dir.parent
     default_rs_bin = zg_root / "zeroguard-rs" / "target" / "release" / ("zeroguard.exe" if sys.platform == "win32" else "zeroguard")
+    is_win = sys.platform == "win32"
+    q = '"' if is_win else "'"
+    py_exe = "python" if is_win else "python3"
     if binary_path:
-        invoker = f"'{binary_path}'"
+        invoker = f"{q}{binary_path}{q}"
     elif default_rs_bin.exists():
-        invoker = f"'{default_rs_bin}'"
+        invoker = f"{q}{default_rs_bin}{q}"
     else:
-        invoker = f"python3 '{zg_py_dir / 'cli.py'}'"
+        invoker = f"{py_exe} {q}{zg_py_dir / 'cli.py'}{q}"
 
     eff_policy = str(Path(policy_path).resolve()) if policy_path else str(root / ".zeroguard" / "policy.json")
     planned: List[Dict[str, Any]] = []
@@ -2741,24 +2808,24 @@ def setup_harness_config(
                 "PreToolUse": [
                     {
                         "matcher": "run_command",
-                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness antigravity --policy '{eff_policy}'", "timeout": 5}],
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness antigravity --policy {q}{eff_policy}{q}", "timeout": 5}],
                     },
                     {
                         "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
-                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness antigravity --policy '{eff_policy}'", "timeout": 5}],
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness antigravity --policy {q}{eff_policy}{q}", "timeout": 5}],
                     },
                 ],
                 "PostToolUse": [
                     {
                         "matcher": "run_command|write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
-                        "hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness antigravity --policy '{eff_policy}'", "timeout": 5}],
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness antigravity --policy {q}{eff_policy}{q}", "timeout": 5}],
                     }
                 ],
                 "PostInvocation": [
-                    {"hooks": [{"type": "command", "command": f"{invoker} hook PostInvocation --harness antigravity --policy '{eff_policy}'", "timeout": 5}]}
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook PostInvocation --harness antigravity --policy {q}{eff_policy}{q}", "timeout": 5}]}
                 ],
                 "Stop": [
-                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness antigravity --policy '{eff_policy}'", "timeout": 5}]}
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness antigravity --policy {q}{eff_policy}{q}", "timeout": 5}]}
                 ],
             }
         }
@@ -2769,17 +2836,17 @@ def setup_harness_config(
                 "PreToolUse": [
                     {
                         "matcher": "Bash|Write|Edit|MultiEdit",
-                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness claude --policy '{eff_policy}'"}],
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness claude --policy {q}{eff_policy}{q}"}],
                     }
                 ],
                 "PostToolUse": [
                     {
                         "matcher": "Bash|Write|Edit|MultiEdit",
-                        "hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness claude --policy '{eff_policy}'"}],
+                        "hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness claude --policy {q}{eff_policy}{q}"}],
                     }
                 ],
                 "Stop": [
-                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness claude --policy '{eff_policy}'"}]}
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness claude --policy {q}{eff_policy}{q}"}]}
                 ],
             }
         }
@@ -2788,17 +2855,17 @@ def setup_harness_config(
         codex_cfg = {
             "hooks": {
                 "PreToolUse": [
-                    {"command": f"{invoker} hook PreToolUse --harness codex --policy '{eff_policy}'"}
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook PreToolUse --harness codex --policy {q}{eff_policy}{q}"}]}
                 ],
                 "PostToolUse": [
-                    {"command": f"{invoker} hook PostToolUse --harness codex --policy '{eff_policy}'"}
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook PostToolUse --harness codex --policy {q}{eff_policy}{q}"}]}
                 ],
                 "Stop": [
-                    {"command": f"{invoker} hook Stop --harness codex --policy '{eff_policy}'"}
+                    {"hooks": [{"type": "command", "command": f"{invoker} hook Stop --harness codex --policy {q}{eff_policy}{q}"}]}
                 ],
             }
         }
-        _add(".codex/zeroguard-hooks.json", json.dumps(codex_cfg, indent=2) + "\n")
+        _add(".codex/hooks.json", json.dumps(codex_cfg, indent=2) + "\n")
     elif h == "hermes":
         pre_tool = root / ".hermes" / "hooks" / "zeroguard-hermes-pre-tool.sh"
         pre_llm = root / ".hermes" / "hooks" / "zeroguard-hermes-pre-llm.sh"
@@ -2825,12 +2892,11 @@ def setup_harness_config(
         )
         _add(".hermes/zeroguard-hooks.yaml", hermes_yaml)
     elif h == "cursor":
-        zeromcp_py = zg_root.parent / "ZeroMCP" / "zeromcp-py" / "zeromcp.py"
         mcp_cfg = {
             "mcpServers": {
                 "zeromcp": {
-                    "command": "python3",
-                    "args": [str(zeromcp_py)],
+                    "command": py_exe,
+                    "args": ["-m", "zeromcp"],
                 }
             }
         }
@@ -2894,18 +2960,18 @@ def main(argv: Optional[Sequence[str]] = None) -> None:
     p_approve.add_argument("--ttl", type=int, default=120, help="Seconds until expiry (default: 120)")
     p_approve.add_argument("--uses", type=int, default=1, help="Max uses (default: 1)")
     p_approve.add_argument("--reason", default="", help="Justification")
+    p_approve.add_argument("--state-dir", default=".zeroguard")
+    p_approve.add_argument("--list", action="store_true", help="List active approvals")
+    p_approve.add_argument("--clear", action="store_true", help="Clear all approvals")
 
     p_setup = sub.add_parser("setup", help="Generate ready-to-use ZeroGuard hook/MCP config for a harness")
     p_setup.add_argument("--harness", required=True, choices=["antigravity", "claude", "codex", "hermes", "cursor"])
-    p_setup.add_argument("--dir", default=".", help="Target workspace/home directory")
+    p_setup.add_argument("--dir", "--target-dir", dest="dir", default=".", help="Target workspace/home directory")
     p_setup.add_argument("--binary", default=None, help="Optional explicit zeroguard binary path")
     p_setup.add_argument("--policy", default=None, help="Optional explicit policy.json path")
     p_setup.add_argument("--dry-run", action="store_true", help="Preview generated files without writing")
     p_setup.add_argument("--force", action="store_true", help="Overwrite existing config files")
     p_setup.add_argument("--json", action="store_true", help="Emit JSON output")
-    p_approve.add_argument("--state-dir", default=".zeroguard")
-    p_approve.add_argument("--list", action="store_true", help="List active approvals")
-    p_approve.add_argument("--clear", action="store_true", help="Clear all approvals")
 
     p_diff = sub.add_parser("check", help="Verify anti-weakening policy diff between base and head")
     p_diff.add_argument("--policy-diff", nargs=2, metavar=("BASE", "HEAD"), required=True)

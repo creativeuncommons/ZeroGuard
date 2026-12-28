@@ -456,8 +456,23 @@ See [missing](docs/nope.md) and `docs/missing_file.md`.
         self.assertEqual(json.loads(out)["hookSpecificOutput"]["permissionDecision"], "deny")
 
         old = os.environ.get("ZEROGUARD")
+        old_allow = os.environ.get("ZEROGUARD_ALLOW_ENV_BYPASS")
         os.environ["ZEROGUARD"] = "0"
+        os.environ.pop("ZEROGUARD_ALLOW_ENV_BYPASS", None)
         try:
+            # Fail-closed by default: ZEROGUARD=0 alone MUST NOT bypass policy
+            rc_fc, out_fc = handle_hook_event(
+                "claude",
+                "PreToolUse",
+                json.dumps({"session_id": "c", "cwd": str(self.tmpdir), "tool_name": "Bash", "tool_input": {"command": "npm i"}}).encode(),
+                engine=ZeroGuardEngine.from_sources([pol]),
+                state_dir=pol.parent,
+            )
+            self.assertEqual(rc_fc, 0)
+            self.assertEqual(json.loads(out_fc)["hookSpecificOutput"]["permissionDecision"], "deny")
+
+            # Explicit operator opt-in permits bypass
+            os.environ["ZEROGUARD_ALLOW_ENV_BYPASS"] = "1"
             rc2, out2 = handle_hook_event(
                 "antigravity",
                 "PreToolUse",
@@ -469,6 +484,10 @@ See [missing](docs/nope.md) and `docs/missing_file.md`.
                 os.environ.pop("ZEROGUARD", None)
             else:
                 os.environ["ZEROGUARD"] = old
+            if old_allow is None:
+                os.environ.pop("ZEROGUARD_ALLOW_ENV_BYPASS", None)
+            else:
+                os.environ["ZEROGUARD_ALLOW_ENV_BYPASS"] = old_allow
 
     def test_18_python_and_rust_cli_parity(self):
         if not RUST_BIN.exists():
