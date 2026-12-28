@@ -649,6 +649,14 @@ class KillswitchClient:
                     effective_lease_ms=0,
                 )
 
+    def close(self) -> None:
+        with self._lock:
+            if self._hw_conn is not None:
+                try:
+                    self._hw_conn.close()
+                finally:
+                    self._hw_conn = None
+
     def apply_envelope(
         self,
         envelope: Mapping[str, Any],
